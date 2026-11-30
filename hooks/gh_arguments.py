@@ -6,7 +6,6 @@ PR_COMMAND = "pr"
 API_COMMAND = "api"
 CREATE_SUBCOMMANDS = frozenset({"create", "new"})
 SKIPPED_COMMAND_WORDS = frozenset({"", "-"})
-FALSE_WORDS = frozenset({"0", "f", "F", "false", "FALSE", "False"})
 
 
 class Flag(NamedTuple):
@@ -191,19 +190,9 @@ class GhArguments(NamedTuple):
         values = self.values(name)
         return values[-1] if values else None
 
-    def given_flags(self) -> frozenset[str]:
-        last_values = {option.name: option.value for option in self.options}
-        return frozenset(
-            name for name, value in last_values.items() if value is not False
-        )
-
-
-def switch_value(text: str) -> bool:
-    return text not in FALSE_WORDS
-
 
 def option(flag: Flag, value: str) -> Option:
-    return Option(flag.name, value if flag.takes_value else switch_value(value))
+    return Option(flag.name, value if flag.takes_value else True)
 
 
 def next_word(words: Iterator[tuple[int, str]]) -> str:

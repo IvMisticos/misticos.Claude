@@ -27,10 +27,6 @@ from gh_arguments import GhArguments, Option, gh_arguments
         ),
         (["--", "pr", "merge"], GhArguments((), ("pr", "merge"), ())),
         (
-            ["pr", "update-branch", "--rebase=f"],
-            GhArguments(("pr", "update-branch"), (), (Option("rebase", False),)),
-        ),
-        (
             ["pr", "view", "--json", "number", "5"],
             GhArguments(("pr", "view"), ("5",), (Option("json", "number"),)),
         ),
@@ -40,8 +36,3 @@ def test_parses_flags_by_what_they_take(
     arguments: list[str], parsed: GhArguments
 ) -> None:
     assert gh_arguments(arguments) == parsed
-
-
-def test_last_switch_value_wins() -> None:
-    parsed = gh_arguments(["pr", "merge", "--auto", "--auto=false", "--squash"])
-    assert parsed.given_flags() == {"squash"}
