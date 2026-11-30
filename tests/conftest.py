@@ -20,9 +20,6 @@ REAL_TOOL_LIBRARY = SHIMS / "lib" / "real_tool.sh"
 SYSTEM_DIRS = ("/usr/bin", "/bin")
 MISE_LOCATION_VARIABLES = frozenset({"MISE_DATA_DIR", "XDG_DATA_HOME"})
 SHIM_TIMEOUT_SECONDS = 20
-FAKE_GH = """#!/usr/bin/env bash
-echo "ran $*"
-"""
 
 type FakeBin = Callable[[str, str], Path]
 

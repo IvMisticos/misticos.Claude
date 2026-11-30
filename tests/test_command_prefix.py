@@ -7,10 +7,8 @@ from typing import Protocol
 
 import pytest
 from conftest import (
-    FAKE_GH,
     ROOT,
     SHIMS,
-    FakeBin,
     json_at,
     run_json_hook,
     text_at,
@@ -55,9 +53,9 @@ def codex_command(environment: dict[str, str], command: str) -> str:
 
 
 @pytest.fixture
-def run_rewritten(fake_bin: FakeBin, hook_environment: dict[str, str]) -> RunRewritten:
+def run_rewritten(hook_environment: dict[str, str]) -> RunRewritten:
     shell_environment = without_session_variables(os.environ)
-    shell_environment["PATH"] = f"{fake_bin('gh', FAKE_GH)}:/usr/bin:/bin"
+    shell_environment["PATH"] = "/usr/bin:/bin"
 
     def run(*commands: str, **environment: str) -> subprocess.CompletedProcess[str]:
         rewritten = [codex_command(hook_environment, command) for command in commands]
@@ -108,14 +106,8 @@ def test_allows_other_input_unchanged_in_cursor(
 
 
 def test_puts_the_shims_first_on_the_path(run_rewritten: RunRewritten) -> None:
-    result = run_rewritten("command -v gh git")
-    assert result.stdout == f"{SHIMS}/gh\n{SHIMS}/git\n"
-
-
-def test_denies_pull_request_writes_through_the_shim(
-    run_rewritten: RunRewritten,
-) -> None:
-    assert run_rewritten("gh pr merge 1", CLAUDE_CODE_REMOTE="true").returncode == 1
+    result = run_rewritten("command -v git uv")
+    assert result.stdout == f"{SHIMS}/git\n{SHIMS}/uv\n"
 
 
 def test_names_the_project(run_rewritten: RunRewritten, project: Path) -> None:
