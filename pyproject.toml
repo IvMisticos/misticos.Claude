@@ -10,15 +10,13 @@ package = false
 extend-select = ["ANN"]
 
 [tool.ty.environment]
-root = ["hooks", "mcp", "tests"]
+root = ["hooks", "tests"]
 
 [tool.ty.src]
-include = ["hooks", "mcp", "tests"]
+include = ["hooks", "tests"]
 
 [dependency-groups]
 dev = [
-    "mcp>=2",
-    "pydantic>=2.14.1",
     "pytest",
     "ruff>=0.17.0",
     "tomli-w",
