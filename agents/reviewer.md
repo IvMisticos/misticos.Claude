@@ -20,6 +20,7 @@ Check the changes from these perspectives:
 - Complexity and wasted work.
 - Special cases that a fix in shared code would remove.
 - Conflicts of prose or data with other rules, terms with multiple meanings, and stale references.
+- Every changed screen, from screenshots you capture if none exist: anything even slightly ugly, odd, dated, verbose, or bulky, empty space that carries nothing, and any element or text that prevents no mistake. These are never nitpicks.
 
 Verify each issue before you report it. If you can't confirm one, say so and what would decide it.
 
