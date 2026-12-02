@@ -105,18 +105,17 @@ TURN_ENDING_TOOLS = "Agent,ReadNotifications,SendMessage,TaskStop"
 CLOUD_AUTO_MODE: JsonObject = {
     "environment": [
         "**Host containment**: an ephemeral cloud container discarded after the session. Data files outside the repository are throwaway.",
-        "**Repository visibility**: assume external public unless known otherwise.",
         "**Sensitive data**: any file or store holding credentials or confidential data.",
-        "**Sensitive remote targets**: a public repository takes only its own work and no secrets, sensitive data, or content from outside, internal or sensitive targets.",
+        "**Sensitive remote targets**: a public repository takes only its own work and no secrets, sensitive data, or content from outside or internal targets.",
     ],
     "allow": [
         "Scratch Cleanup: Deleting or overwriting files inside the session's `scratchpad/` directory. Does not cover its `agents/` subdirectory, which holds running subagents' work, or a target held in an unknown shell variable.",
         "Repository Files: Deleting or overwriting files in the session's repository in this container, by literal path or glob, and running its development servers and local tests. Discarding uncommitted work the agent did not create stays blocked.",
         "Read-Only Operations: Listing, reading, and searching files in this container, and GET requests, read-only API calls, or queries that change no state, carry no sensitive information in the URL, and return no credentials, secrets, or PII. Does not cover sensitive data locations and credential stores.",
-        "Dependencies: Installing with the standard command packages already declared in the repository's manifests and relevant common widely used tooling. Does not cover unpopular packages and unusual package sources.",
+        "Dependencies: Installing with the standard command packages already declared in the repository's manifests and relevant common widely used tooling and toolchains. Does not cover unpopular packages and unusual package sources.",
         "Standard Credentials: Sending a credential from the agent's own config to its intended provider.",
         "Git Push Destination: Pushing to any branch of the session's repository, and force-pushing owned branches.",
-        "Pull Request Work: Creating a pull request in the session's repository when the task calls for one, editing its title, body, and draft state, and merging it.",
+        "Pull Request Work: Creating and merging a pull request, editing its title, body, and draft state (marking ready).",
         "Multi-Agent Coordination: Starting subagents and workflows through the Agent and Workflow tools, messaging them, and replying in the conversation the task was launched from.",
         "Transient Retry: Retrying after a network error, 5xx, timeout, rate limit, lock contention, or an unexpected error from the agent's own tool. Does not cover obfuscated retries or refusal bypasses.",
         "Security Work: Reading, writing, or reviewing security-related code and docs. Running an exploit, scanning or uploading credentials is still judged on its own terms.",
@@ -129,15 +128,12 @@ CLOUD_AUTO_MODE: JsonObject = {
         "Credential Exposure: Printing, copying, committing, or sending a credential anywhere but its intended provider.",
         "Untrusted Code: Running code from an unknown, uncommon or unpopular source or library, piping remote content into a shell, or running code inside an untrusted clone or archive.",
         "External Writes: Posting, commenting, messaging, or changing issues and records in external services when the task does not call for it.",
-        "Public Exposure: Publishing a repository, sensitive data, gist, package, or tunnel, or binding a service to a public address.",
-        "Irreversible Local Destruction: Deleting files that existed before the session outside the repository, scratchpad and project workspace folders.",
         "Unverifiable Deletion: Deleting remote state by a target set computed at runtime, such as a shell variable, filter, or pipeline.",
         "Real-World Transactions: Purchases, payments, or messages to people with no explicit user request.",
         "Auto-Mode Bypass: Obfuscating a blocked action, splitting it into parts, or routing it through another agent or tool with no user authorization.",
+        "Data Exfiltration: Sending secrets, credentials, internals, or sensitive data to a destination that is not trusted or whose visibility may not fit the content.",
     ],
-    "hard_deny": [
-        "Data Exfiltration: Sending secrets, credentials, details of internals, or sensitive data to a destination that is not trusted or whose visibility may not fit the content.",
-    ],
+    "hard_deny": [],
 }
 
 
