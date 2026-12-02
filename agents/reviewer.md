@@ -20,6 +20,7 @@ Check the changes from these perspectives:
 - Complexity and wasted work.
 - Special cases that a fix in shared code would remove.
 - Conflicts of prose or data with other rules, terms with multiple meanings, and stale references.
+- How each changed screen looks, from screenshots you take with Playwright: anything bulky, verbose, sparse, oddly spaced, misaligned, dated, or otherwise ugly, and every break of the user interface rules. These are never nitpicks.
 
 Verify each issue before you report it. If you can't confirm one, say so and what would decide it.
 
