@@ -176,10 +176,20 @@ def pull_requests_in_result(
             return []
 
 
+def message_content(entry: JsonObject) -> JsonValue:
+    return dict_or_empty(entry.get("message")).get("content")
+
+
+def content_blocks(entry: JsonObject) -> Iterator[JsonObject]:
+    content = message_content(entry)
+    if isinstance(content, list):
+        yield from (block for block in content if isinstance(block, dict))
+
+
 def user_texts(entry: JsonObject) -> Iterator[str]:
     if block_type(entry) != USER:
         return
-    content = dict_or_empty(entry.get("message")).get("content")
+    content = message_content(entry)
     blocks = content if isinstance(content, list) else [content]
     for block in blocks:
         if isinstance(block, str):
@@ -192,8 +202,7 @@ def pull_requests_in_entry(
     entry: JsonObject, result_uses: dict[str, ResultUse]
 ) -> Iterator[PullRequest]:
     yield from pull_request_events_in(user_texts(entry))
-    blocks = (item for item in nested_values(entry) if isinstance(item, dict))
-    for block in blocks:
+    for block in content_blocks(entry):
         if block_type(block) != TOOL_USE:
             answered = answered_call_id(block)
             use = result_uses.get(answered) if answered else None
