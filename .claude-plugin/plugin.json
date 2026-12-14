@@ -5,6 +5,5 @@
     "name": "misticos"
   },
   "repository": "https://github.com/IvMisticos/misticos.Claude",
-  "license": "MIT",
-  "hooks": "./hooks/claude.json"
+  "license": "MIT"
 }

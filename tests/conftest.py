@@ -188,7 +188,7 @@ def text_at(value: JsonValue, *keys: str) -> str:
 
 
 def hook_commands(script: str) -> dict[str, list[str]]:
-    hooks = json.loads((ROOT / "hooks" / "claude.json").read_text())["hooks"]
+    hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text())["hooks"]
     commands = {
         event: [
             hook["command"]
