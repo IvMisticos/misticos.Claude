@@ -44,7 +44,6 @@ WAKE_PROMPT_STARTS = (
     "<agent-message",
     "Another Claude session sent a message",
 )
-NAG_EVENTS = frozenset({HookEvent.USER_PROMPT_SUBMIT, HookEvent.POST_TOOL_BATCH})
 
 
 class NagMemory(NamedTuple):
@@ -99,8 +98,6 @@ def due_nags(
 def nags_from_transcript(
     event: HookEvent, payload: JsonObject, memory: NagMemory
 ) -> tuple[list[str], NagMemory]:
-    if event not in NAG_EVENTS:
-        return [], memory
     transcript_path = transcript_path_of(payload)
     history = transcript_history(transcript_path) if transcript_path else []
     nag, memory = due_nags(history, memory)

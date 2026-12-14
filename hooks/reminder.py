@@ -26,7 +26,6 @@ from agents import ALL_SECTIONS, rule_sections_for
 
 RULES_PATH = str(PLUGIN_ROOT / "INSTRUCTIONS.md")
 REMINDER_PARTS = 4
-START_EVENTS = frozenset({HookEvent.SESSION_START, HookEvent.SUBAGENT_START})
 
 
 def message_for_part(part: int, messages: Sequence[str]) -> str | None:
@@ -73,8 +72,6 @@ def resumes_with_same_rules(
 
 
 def reminder_for(event: HookEvent, payload: JsonObject, part: int) -> str | None:
-    if event not in START_EVENTS:
-        return None
     rules = rules_at(RULES_PATH)
     if resumes_with_same_rules(rules, event, payload):
         return None

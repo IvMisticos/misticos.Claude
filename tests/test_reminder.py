@@ -164,12 +164,6 @@ def test_session_start_with_a_non_text_session_id_still_sends_the_rules(
     assert added_context(reminder(home, 1, payload))
 
 
-@pytest.mark.parametrize("event", ["UserPromptSubmit", "PostToolBatch"])
-def test_events_other_than_a_start_get_nothing(home: Path, event: str) -> None:
-    payload: JsonObject = {"hook_event_name": event, "session_id": "s1"}
-    assert all_parts(home, payload) == [None] * REMINDER_PARTS
-
-
 def test_only_start_events_run_each_part_once() -> None:
     run = plugin_hook_command("reminder.py")
     expected = [f"{run} {part}" for part in range(1, REMINDER_PARTS + 1)]
