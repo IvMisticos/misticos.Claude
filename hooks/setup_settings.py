@@ -90,6 +90,7 @@ DENIED_TOOLS = (
         for server in REMOTE_SERVER_NAMES
         for tool in REMOTE_SESSION_TOOLS
     ),
+    "Agent(claude)",
     "Agent(claude-code-guide)",
     "Agent(statusline-setup)",
     "ArtifactData",
