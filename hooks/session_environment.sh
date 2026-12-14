@@ -6,7 +6,10 @@ case :$PATH: in
   *":$mise_shims:"*) ;;
   *) [ ! -d "$mise_shims" ] || PATH="$mise_shims:$PATH" ;;
 esac
-[ -z "${BASH_VERSION-}" ] || ! command -v mise >/dev/null || eval "$(mise activate bash)"
+if command -v mise >/dev/null; then
+  [ -z "${BASH_VERSION-}" ] || eval "$(mise activate bash)"
+  [ -z "${ZSH_VERSION-}" ] || eval "$(mise activate zsh)"
+fi
 export PATH="$1:$PATH"
 export HARNESS_PROJECT_DIR="$2"
 [ -z "${3-}" ] || export HARNESS_HOOK_PYTHON="$3"

@@ -1,4 +1,5 @@
 import os
+import shutil
 import subprocess
 import sys
 from collections.abc import Mapping
@@ -174,12 +175,15 @@ def test_shim_accepts_the_identity_the_session_environment_recorded(
     assert "keep the git identity" in changed.stderr
 
 
-def test_plugin_shims_stay_ahead_of_activated_mise_tools(tmp_path: Path) -> None:
+@SESSION_SHELLS
+def test_plugin_shims_stay_ahead_of_activated_mise_tools(
+    tmp_path: Path, shell: list[str]
+) -> None:
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
     fake_mise = fake_bin / "mise"
     fake_mise.write_text(
-        "#!/bin/sh\necho 'export MISE_SHELL=bash; export PATH=/mise/tool:$PATH'\n"
+        '#!/bin/sh\necho "export MISE_SHELL=$2; export PATH=/mise/tool:\\$PATH"\n'
     )
     fake_mise.chmod(0o755)
     environment = {
@@ -189,11 +193,36 @@ def test_plugin_shims_stay_ahead_of_activated_mise_tools(tmp_path: Path) -> None
     }
     env_file = recorded_session(tmp_path, environment)
     sourced = subprocess.run(
-        ["bash", "-c", f'source {env_file}; echo "$MISE_SHELL:$PATH"'],
+        [*shell, f'source {env_file}; echo "$MISE_SHELL:$PATH"'],
         env=environment,
         capture_output=True,
         text=True,
         check=True,
     )
     shims = ROOT / "shims"
-    assert sourced.stdout == f"bash:{shims}:/mise/tool:{fake_bin}:/usr/bin:/bin\n"
+    assert sourced.stdout == f"{shell[0]}:{shims}:/mise/tool:{fake_bin}:/usr/bin:/bin\n"
+
+
+@pytest.mark.skipif(shutil.which("mise") is None, reason="mise is not installed")
+@SESSION_SHELLS
+def test_mise_environment_reaches_the_shell(tmp_path: Path, shell: list[str]) -> None:
+    project = tmp_path / "project"
+    project.mkdir()
+    config = project / "mise.toml"
+    config.write_text('[env]\nFROM_MISE_TOML = "present"\n')
+    environment = {
+        **without_session_variables(os.environ),
+        "HOME": str(tmp_path / "home"),
+        "MISE_DATA_DIR": str(tmp_path / "mise-data"),
+        "MISE_TRUSTED_CONFIG_PATHS": str(project),
+        "PATH": f"{Path(str(shutil.which('mise'))).parent}:/usr/bin:/bin",
+    }
+    env_file = recorded_session(tmp_path, environment)
+    sourced = subprocess.run(
+        [*shell, f'cd {project}; source {env_file}; echo "$FROM_MISE_TOML"'],
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert sourced.stdout == "present\n"
