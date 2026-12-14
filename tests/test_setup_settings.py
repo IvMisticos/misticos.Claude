@@ -212,10 +212,11 @@ def test_own_marketplace_auto_updates_unless_turned_off(
     assert marketplaces == {"misticos": expected, "elsewhere": other}
 
 
-def test_memory_is_turned_off(
+def test_fixed_settings_are_applied(
     configure_settings: ConfigureSettings, home: Path
 ) -> None:
     configure_settings()
+    assert written_setting(home, "includeGitInstructions") is False
     assert written_setting(home, "autoMemoryEnabled") is False
 
 

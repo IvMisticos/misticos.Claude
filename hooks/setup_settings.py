@@ -172,6 +172,7 @@ def configure_claude_settings() -> None:
     settings = read_json(CLAUDE_SETTINGS)
     wanted = dict(settings)
     wanted["attribution"] = {"commit": "", "pr": "", "sessionUrl": False}
+    wanted["includeGitInstructions"] = False
     wanted["autoMemoryEnabled"] = False
     wanted["autoCompactWindow"] = AUTO_COMPACT_WINDOW_TOKENS
     permissions = dict(setting(settings, "permissions", dict))
