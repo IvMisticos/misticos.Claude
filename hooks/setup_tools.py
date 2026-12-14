@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from install_lock import install_lock
-from plugin_paths import project_dir
+from project import project_dir
 
 HOME = Path.home()
 CLOUD_SESSION_MARK = "CCR_AGENT_PROXY_ENABLED"

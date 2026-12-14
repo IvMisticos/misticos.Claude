@@ -10,7 +10,8 @@ import shlex
 import sys
 from pathlib import Path
 
-from plugin_paths import PLUGIN_ROOT, project_dir
+from plugin_paths import PLUGIN_ROOT
+from project import project_dir
 
 SHIMS_DIR = PLUGIN_ROOT / "shims"
 SESSION_ENVIRONMENT_SCRIPT = PLUGIN_ROOT / "hooks" / "session_environment.sh"
