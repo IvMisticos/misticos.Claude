@@ -27,6 +27,53 @@ def test_records_the_shell_identity_as_the_harness_identity(tmp_path: Path) -> N
     assert recorded.stdout == "|shell@example.com||\n"
 
 
+def test_keeps_the_first_identity_in_a_persistent_shell(tmp_path: Path) -> None:
+    env_file = tmp_path / "session.sh"
+    environment = without_session_variables(os.environ)
+    subprocess.run(
+        [sys.executable, SESSION_ENVIRONMENT],
+        env={**environment, "CLAUDE_ENV_FILE": str(env_file)},
+        check=True,
+    )
+    commands = [
+        f"source {env_file}",
+        "export GIT_AUTHOR_NAME=x",
+        f"source {env_file}",
+        "echo $HARNESS_GIT_IDENTITY",
+    ]
+    recorded = subprocess.run(
+        ["bash", "-c", "; ".join(commands)],
+        env={**environment, "GIT_AUTHOR_EMAIL": "shell@example.com"},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert recorded.stdout == "|shell@example.com||\n"
+
+
+def test_names_the_project(tmp_path: Path) -> None:
+    env_file = tmp_path / "session.sh"
+    project = tmp_path / "project with 'quotes'"
+    environment = without_session_variables(os.environ)
+    subprocess.run(
+        [sys.executable, SESSION_ENVIRONMENT],
+        env={
+            **environment,
+            "CLAUDE_ENV_FILE": str(env_file),
+            "CLAUDE_PROJECT_DIR": str(project),
+        },
+        check=True,
+    )
+    named = subprocess.run(
+        ["bash", "-c", f'source {env_file}; printf %s "$HARNESS_PROJECT_DIR"'],
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert named.stdout == str(project)
+
+
 def test_exports_the_python_that_ran_the_hook(tmp_path: Path) -> None:
     env_file = tmp_path / "session.sh"
     environment = without_session_variables(os.environ)
@@ -97,6 +144,18 @@ def test_missing_identity_library_leaves_the_environment_untouched(
         check=False,
     )
     assert sourced.stdout == "after::/usr/bin:/bin\n"
+
+
+def test_leaves_the_path_alone_when_the_shell_drops_the_arguments() -> None:
+    script = ROOT / "hooks" / "session_environment.sh"
+    sourced = subprocess.run(
+        ["bash", "-c", f'. "{script}"; printf %s "$PATH"'],
+        env={"PATH": "/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert sourced.stdout == "/usr/bin:/bin"
 
 
 def test_shim_accepts_the_identity_the_session_environment_recorded(

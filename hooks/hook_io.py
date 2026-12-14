@@ -4,7 +4,7 @@ import sys
 import traceback
 from collections.abc import Callable
 from enum import StrEnum
-from typing import Literal, Required, TypedDict
+from typing import Literal, TypedDict
 
 from harnesses import OutputShape
 from json_values import JsonObject, json_object
@@ -23,22 +23,13 @@ class HookEvent(StrEnum):
     SESSION_END = "sessionend"
 
 
-class PreToolUseDecision(TypedDict):
-    permissionDecision: Literal["allow"]
-    updatedInput: JsonObject
-
-
-class PreToolUseFields(PreToolUseDecision, total=False):
-    hookEventName: Required[Literal["PreToolUse"]]
-
-
 class ContextFields(TypedDict):
     hookEventName: str
     additionalContext: str
 
 
 class ClaudeOutput(TypedDict):
-    hookSpecificOutput: PreToolUseFields | ContextFields
+    hookSpecificOutput: ContextFields
 
 
 class ClaudeBlock(TypedDict):
@@ -52,14 +43,6 @@ class CursorContext(TypedDict):
 
 class CursorFollowup(TypedDict):
     followup_message: str
-
-
-class CursorToolPermission(TypedDict, total=False):
-    permission: Required[Literal["allow"]]
-    updated_input: JsonObject
-
-
-type PreToolUseDecider = Callable[[JsonObject], PreToolUseDecision | None]
 
 
 def read_payload() -> JsonObject:
@@ -117,10 +100,6 @@ def cwd_of(payload: JsonObject) -> str:
     return cwd if isinstance(cwd, str) and cwd else os.getcwd()
 
 
-def allowed_with(updated_input: JsonObject) -> PreToolUseDecision:
-    return {"permissionDecision": "allow", "updatedInput": updated_input}
-
-
 def hook_output(
     event: str, context: str, shape: OutputShape
 ) -> ClaudeOutput | CursorContext:
@@ -151,48 +130,6 @@ def block_output(reason: str, shape: OutputShape) -> ClaudeBlock | CursorFollowu
 
 def write_block(reason: str, shape: OutputShape = OutputShape.CLAUDE) -> None:
     json.dump(block_output(reason, shape), sys.stdout)
-
-
-def claude_pre_tool_use(decision: PreToolUseDecision) -> ClaudeOutput:
-    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", **decision}}
-
-
-def cursor_tool_permission(decision: PreToolUseDecision) -> CursorToolPermission:
-    return {"permission": "allow", "updated_input": decision["updatedInput"]}
-
-
-def pre_tool_use_output(
-    decision: PreToolUseDecision | None, shape: OutputShape
-) -> ClaudeOutput | CursorToolPermission | None:
-    match shape:
-        case OutputShape.CURSOR:
-            if not decision:
-                return {"permission": "allow"}
-            return cursor_tool_permission(decision)
-        case OutputShape.CLAUDE:
-            return claude_pre_tool_use(decision) if decision else None
-
-
-def write_pre_tool_use_decision(
-    decision: PreToolUseDecision | None, shape: OutputShape
-) -> None:
-    output = pre_tool_use_output(decision, shape)
-    if output:
-        json.dump(output, sys.stdout)
-
-
-def payload_decision(decide: PreToolUseDecider) -> PreToolUseDecision | None:
-    try:
-        return decide(read_payload())
-    except Exception:  # noqa: BLE001
-        traceback.print_exc()
-        return None
-
-
-def run_pre_tool_use(
-    decide: PreToolUseDecider, shape: OutputShape = OutputShape.CLAUDE
-) -> None:
-    run_hook(lambda: write_pre_tool_use_decision(payload_decision(decide), shape))
 
 
 def run_hook(main: Callable[[], object]) -> None:
