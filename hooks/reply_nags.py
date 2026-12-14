@@ -40,17 +40,12 @@ REPEATED_UPDATES = (
     "Send no progress updates unless the user asked for them or something needs "
     "their decision."
 )
-PROMPT_EVENTS = frozenset(
-    {HookEvent.USER_PROMPT_SUBMIT, HookEvent.BEFORE_SUBMIT_PROMPT}
-)
 WAKE_PROMPT_STARTS = (
     "<task-notification>",
     "<agent-message",
     "Another Claude session sent a message",
 )
-NAG_EVENTS = frozenset(
-    {HookEvent.USER_PROMPT_SUBMIT, HookEvent.POST_TOOL_BATCH, HookEvent.POST_TOOL_USE}
-)
+NAG_EVENTS = frozenset({HookEvent.USER_PROMPT_SUBMIT, HookEvent.POST_TOOL_BATCH})
 
 
 class NagMemory(NamedTuple):
@@ -110,7 +105,8 @@ def nags_from_transcript(
     transcript_path = transcript_path_of(payload)
     history = transcript_history(transcript_path) if transcript_path else []
     nag, memory = due_nags(history, memory)
-    if event in PROMPT_EVENTS and not is_wake_prompt(payload.get("prompt")):
+    prompt = payload.get("prompt")
+    if event == HookEvent.USER_PROMPT_SUBMIT and not is_wake_prompt(prompt):
         memory = copy.replace(memory, submitted_prompt=submitted_prompt_id(payload))
     return [nag] if nag else [], memory
 

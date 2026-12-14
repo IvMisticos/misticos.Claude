@@ -10,16 +10,13 @@ from json_values import JsonObject, json_object
 
 
 class HookEvent(StrEnum):
-    SESSION_START = "sessionstart"
-    USER_PROMPT_SUBMIT = "userpromptsubmit"
-    BEFORE_SUBMIT_PROMPT = "beforesubmitprompt"
-    POST_TOOL_USE = "posttooluse"
-    POST_TOOL_BATCH = "posttoolbatch"
-    AFTER_AGENT_RESPONSE = "afteragentresponse"
-    SUBAGENT_START = "subagentstart"
-    SUBAGENT_STOP = "subagentstop"
-    STOP = "stop"
-    SESSION_END = "sessionend"
+    SESSION_START = "SessionStart"
+    USER_PROMPT_SUBMIT = "UserPromptSubmit"
+    POST_TOOL_BATCH = "PostToolBatch"
+    SUBAGENT_START = "SubagentStart"
+    SUBAGENT_STOP = "SubagentStop"
+    STOP = "Stop"
+    SESSION_END = "SessionEnd"
 
 
 class ContextFields(TypedDict):
@@ -62,14 +59,14 @@ def event_name_of(payload: JsonObject) -> str:
 
 def hook_event_of(payload: JsonObject) -> HookEvent | None:
     try:
-        return HookEvent(event_name_of(payload).lower())
+        return HookEvent(event_name_of(payload))
     except ValueError:
         return None
 
 
 def session_id_of(payload: JsonObject) -> str | None:
-    session_id = payload.get("session_id") or payload.get("conversation_id")
-    return session_id if isinstance(session_id, str) else None
+    session_id = payload.get("session_id")
+    return session_id if isinstance(session_id, str) and session_id else None
 
 
 def agent_session_key(payload: JsonObject) -> str | None:
@@ -83,7 +80,7 @@ def agent_session_key(payload: JsonObject) -> str | None:
 
 
 def is_subagent(payload: JsonObject) -> bool:
-    return bool(payload.get("agent_id") or payload.get("subagent_id"))
+    return bool(payload.get("agent_id"))
 
 
 def cwd_of(payload: JsonObject) -> str:

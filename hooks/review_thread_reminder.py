@@ -46,14 +46,7 @@ EMPTY_MEMORY = Memory(seen={}, skipped=(), checked={}, scanned=0)
 
 
 def follows_own_block(payload: JsonObject) -> bool:
-    loop_count = payload.get("loop_count")
-    return payload.get("stop_hook_active") is True or (
-        isinstance(loop_count, int) and loop_count > 0
-    )
-
-
-def ended_without_completing(payload: JsonObject) -> bool:
-    return payload.get("status", "completed") != "completed"
+    return payload.get("stop_hook_active") is True
 
 
 def own_transcript(payload: JsonObject) -> str | None:
@@ -187,7 +180,7 @@ def new_activity(part: TranscriptPart, memory: Memory) -> dict[PullRequest, int]
 
 
 def review_reminder(payload: JsonObject) -> str | None:
-    if follows_own_block(payload) or ended_without_completing(payload):
+    if follows_own_block(payload):
         return None
     key = agent_session_key(payload)
     transcript_path = own_transcript(payload)
