@@ -10,20 +10,16 @@ import shlex
 import sys
 from pathlib import Path
 
-from plugin_paths import PLUGIN_ROOT
+from plugin_paths import PLUGIN_ROOT, project_dir
 
 SHIMS_DIR = PLUGIN_ROOT / "shims"
 SESSION_ENVIRONMENT_SCRIPT = PLUGIN_ROOT / "hooks" / "session_environment.sh"
 
 
-def project_dir() -> str:
-    return os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
-
-
 def session_environment_command() -> str:
     script = str(SESSION_ENVIRONMENT_SCRIPT)
     python = str(Path(sys.executable).resolve())
-    return shlex.join([".", script, str(SHIMS_DIR), project_dir(), python])
+    return shlex.join([".", script, str(SHIMS_DIR), str(project_dir()), python])
 
 
 def main() -> None:

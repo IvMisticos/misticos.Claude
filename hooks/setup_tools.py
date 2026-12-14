@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from install_lock import install_lock
+from plugin_paths import project_dir
 
 HOME = Path.home()
 CLOUD_SESSION_MARK = "CCR_AGENT_PROXY_ENABLED"
@@ -255,10 +256,6 @@ def set_up_git_lfs() -> list[str]:
     except subprocess.CalledProcessError:
         return ["git lfs install"]
     return []
-
-
-def project_dir() -> Path:
-    return Path(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
 
 
 def has_any_file(directory: Path, patterns: tuple[str, ...]) -> bool:
