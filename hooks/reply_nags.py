@@ -69,10 +69,10 @@ def remembered_window(memory: NagMemory) -> Window:
 
 def repeated_updates_nag(
     history: Sequence[Prompt | Reply], memory: NagMemory, unseen: list[Reply]
-) -> tuple[str, NagMemory]:
+) -> tuple[str | None, NagMemory]:
     window = window_under_review(history, remembered_window(memory), len(unseen))
     if window is None:
-        return "", memory
+        return None, memory
     nagged_at = memory.nagged_at if memory.window == window.prompt_id else 0
     due_at = nagged_at + MESSAGES_BETWEEN_NAGS if nagged_at else FIRST_NAG_AT_MESSAGES
     count = window.reply_count
@@ -80,13 +80,13 @@ def repeated_updates_nag(
         memory, window=window.prompt_id, window_replies=count, submitted_prompt=""
     )
     if count < due_at:
-        return "", copy.replace(memory, nagged_at=nagged_at)
+        return None, copy.replace(memory, nagged_at=nagged_at)
     return REPEATED_UPDATES.format(count=count), copy.replace(memory, nagged_at=count)
 
 
-def due_nags(
+def due_nag(
     history: Sequence[Prompt | Reply], memory: NagMemory
-) -> tuple[str, NagMemory]:
+) -> tuple[str | None, NagMemory]:
     replies = [item for item in history if isinstance(item, Reply)]
     unseen = unseen_replies(replies, memory.seen_reply)
     nag, memory = repeated_updates_nag(history, memory, unseen)
@@ -95,16 +95,16 @@ def due_nags(
     return nag, memory
 
 
-def nags_from_transcript(
+def nag_from_transcript(
     event: HookEvent, payload: JsonObject, memory: NagMemory
-) -> tuple[list[str], NagMemory]:
+) -> tuple[str | None, NagMemory]:
     transcript_path = transcript_path_of(payload)
     history = transcript_history(transcript_path) if transcript_path else []
-    nag, memory = due_nags(history, memory)
+    nag, memory = due_nag(history, memory)
     prompt = payload.get("prompt")
     if event == HookEvent.USER_PROMPT_SUBMIT and not is_wake_prompt(prompt):
         memory = copy.replace(memory, submitted_prompt=submitted_prompt_id(payload))
-    return [nag] if nag else [], memory
+    return nag, memory
 
 
 def submitted_prompt_id(payload: JsonObject) -> str:
@@ -126,10 +126,10 @@ def main() -> None:
         return
     with locked_session_file(STATE_DIR, session_id) as state_file:
         memory = read_record(state_file, NagMemory())
-        nags, memory = nags_from_transcript(event, payload, memory)
+        nag, memory = nag_from_transcript(event, payload, memory)
         write_record(state_file, memory)
-    if nags:
-        write_context(event, " ".join(nags))
+    if nag:
+        write_context(event, nag)
 
 
 if __name__ == "__main__":
