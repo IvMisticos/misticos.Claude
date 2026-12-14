@@ -3,12 +3,6 @@ from enum import Enum, auto
 from typing import NamedTuple, NoReturn, override
 
 
-class ContextSource(Enum):
-    TRANSCRIPT = auto()
-    SIZE = auto()
-    PAYLOAD = auto()
-
-
 class OutputShape(Enum):
     CLAUDE = auto()
     CURSOR = auto()
@@ -21,7 +15,6 @@ class ReplyHistory(Enum):
 
 class Harness(NamedTuple):
     model_names: dict[str, str]
-    context_from: ContextSource
     output_shape: OutputShape
     reply_history: ReplyHistory = ReplyHistory.EVENTS
 
@@ -34,13 +27,11 @@ HARNESSES = {
             "strong": "Opus",
             "lead": "Fable",
         },
-        context_from=ContextSource.TRANSCRIPT,
         output_shape=OutputShape.CLAUDE,
         reply_history=ReplyHistory.TRANSCRIPT,
     ),
     "codex": Harness(
         model_names={"fast": "Luna", "strong": "Sol", "lead": "Astra"},
-        context_from=ContextSource.SIZE,
         output_shape=OutputShape.CLAUDE,
     ),
     "cursor": Harness(
@@ -49,7 +40,6 @@ HARNESSES = {
             "strong": "Opus or Sol",
             "lead": "Fable or Astra",
         },
-        context_from=ContextSource.PAYLOAD,
         output_shape=OutputShape.CURSOR,
     ),
 }
