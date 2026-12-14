@@ -26,17 +26,25 @@ AUTO_COMPACT_WINDOW_TOKENS = 400_000
 REMOTE_SERVER_NAMES = ("claude-code-remote", "Claude_Code_Remote")
 REMOTE_SESSION_TOOLS = (
     "archive_session",
+    "confirm_repository_trust",
+    "create_environment",
     "create_session",
+    "get_environment",
     "get_event",
     "interrupt_session",
+    "list_computer_folders",
     "list_environments",
     "list_events",
     "list_sessions",
     "read_documentation",
+    "request_computer_folder",
+    "request_credential",
     "set_session_tags",
     "set_session_title",
+    "switch_environment",
     "unarchive_session",
     "unwatch_url",
+    "update_environment",
     "update_trigger",
     "watch_url",
 )
@@ -82,6 +90,8 @@ DENIED_TOOLS = (
         for server in REMOTE_SERVER_NAMES
         for tool in REMOTE_SESSION_TOOLS
     ),
+    "Agent(claude-code-guide)",
+    "Agent(statusline-setup)",
     "ArtifactData",
     "CronCreate",
     "CronDelete",
