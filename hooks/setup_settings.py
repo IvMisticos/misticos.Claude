@@ -48,12 +48,20 @@ OWN_MARKETPLACE_SOURCE: JsonObject = {
 }
 USER_INVOCABLE_ONLY = "user-invocable-only"
 USER_INVOCABLE_ONLY_SKILLS = (
+    "anthropic-skills:artifact-emulator",
+    "anthropic-skills:built-in-browser",
     "anthropic-skills:chrome-browser",
     "anthropic-skills:computer-use",
+    "anthropic-skills:docs",
+    "anthropic-skills:docx",
+    "anthropic-skills:pdf",
+    "anthropic-skills:pptx",
+    "anthropic-skills:xlsx",
     "artifact-capabilities",
     "artifact-design",
     "artifact-diagramming",
     "artifact-pr-review",
+    "claude-api",
     "code-review",
     "dataviz",
     "fewer-permission-prompts",
