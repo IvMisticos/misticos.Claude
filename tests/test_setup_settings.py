@@ -1,17 +1,12 @@
 import json
-import os
-import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Protocol
 
 import pytest
 import setup_settings
-from conftest import (
-    ROOT,
-    json_at,
-    without_session_variables,
-)
+from conftest import ROOT, home_environment, json_at
 from json_values import JsonObject, JsonValue
 
 HOOKS = ROOT / "hooks"
@@ -27,47 +22,16 @@ class ConfigureSettings(Protocol):
     ) -> subprocess.CompletedProcess[bytes]: ...
 
 
-def unshimmed_uv() -> str:
-    directories = os.environ["PATH"].split(os.pathsep)
-    unshimmed = [
-        directory for directory in directories if not directory.endswith("shims")
-    ]
-    uv = shutil.which("uv", path=os.pathsep.join(unshimmed))
-    if uv is None:
-        pytest.skip("needs uv")
-    return uv
-
-
-@pytest.fixture(scope="module")
-def uv_environment() -> tuple[str, dict[str, str]]:
-    uv = unshimmed_uv()
-    cache_dir = subprocess.run(
-        [uv, "cache", "dir"], capture_output=True, text=True, check=True, timeout=30
-    ).stdout.strip()
-    environment = {**without_session_variables(os.environ), "UV_CACHE_DIR": cache_dir}
-    return uv, environment
-
-
 @pytest.fixture
-def configure_settings(
-    home: Path, uv_environment: tuple[str, dict[str, str]]
-) -> ConfigureSettings:
-    uv, environment = uv_environment
-
+def configure_settings(home: Path) -> ConfigureSettings:
     def configure(
         check: bool = True, **extra_environment: str
     ) -> subprocess.CompletedProcess[bytes]:
         return subprocess.run(
-            [uv, "run", "--script", HOOKS / "setup_settings.py"],
-            env={
-                **environment,
-                "HOME": str(home),
-                "PATH": "/usr/bin:/bin",
-                **extra_environment,
-            },
+            [sys.executable, HOOKS / "setup_settings.py"],
+            env={**home_environment(home), **extra_environment},
             capture_output=True,
             check=check,
-            timeout=120,
         )
 
     return configure
