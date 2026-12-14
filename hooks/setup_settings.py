@@ -258,9 +258,5 @@ def configure_claude_settings() -> None:
         write_atomically(CLAUDE_SETTINGS, json.dumps(wanted, indent=2) + "\n")
 
 
-def main() -> None:
-    configure_claude_settings()
-
-
 if __name__ == "__main__":
-    main()
+    configure_claude_settings()
