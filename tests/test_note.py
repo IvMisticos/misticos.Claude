@@ -1,6 +1,5 @@
 from pathlib import Path
 
-import pytest
 from conftest import home_environment, run_json_hook
 from json_values import JsonValue
 
@@ -20,6 +19,5 @@ def noted_calls(home: Path, name: str, session_id: str, calls: int) -> list[bool
     return [call_note(home, name, session_id) is not None for _ in range(calls)]
 
 
-@pytest.mark.parametrize("name", ["agent-roles", "pr-body"])
-def test_other_notes_come_on_every_call(tmp_path: Path, name: str) -> None:
-    assert all(noted_calls(tmp_path, name, "s1", 3))
+def test_agent_roles_note_comes_on_every_call(tmp_path: Path) -> None:
+    assert all(noted_calls(tmp_path, "agent-roles", "s1", 3))

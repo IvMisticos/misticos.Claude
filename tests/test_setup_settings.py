@@ -9,37 +9,16 @@ import pytest
 import setup_settings
 from conftest import (
     ROOT,
-    FakeBin,
     json_at,
     without_session_variables,
 )
 from json_values import JsonObject, JsonValue
 
 HOOKS = ROOT / "hooks"
-WEB_GUIDANCE_PLUGIN = "modern-web-guidance@googlechrome"
 ENABLED_PLUGINS = {
-    WEB_GUIDANCE_PLUGIN: True,
+    "chosen-on@elsewhere": True,
     "chosen-off@elsewhere": False,
 }
-INSTALL = (
-    "claude plugin install modern-web-guidance"
-    " --marketplace GoogleChrome/modern-web-guidance --scope user"
-)
-FAKE_CLAUDE = """#!/usr/bin/env python3
-import json, os, sys
-from pathlib import Path
-
-home = Path(os.environ["HOME"])
-with (home / "calls").open("a") as calls:
-    calls.write(" ".join(["claude", *sys.argv[1:]]) + "\\n")
-if os.environ.get("PLUGIN_INSTALL_FAILS"):
-    sys.exit(1)
-settings_path = home / ".claude" / "settings.json"
-settings = json.loads(settings_path.read_text()) if settings_path.exists() else {}
-settings.setdefault("enabledPlugins", {})[sys.argv[3] + "@googlechrome"] = True
-settings_path.parent.mkdir(parents=True, exist_ok=True)
-settings_path.write_text(json.dumps(settings))
-"""
 
 
 class ConfigureSettings(Protocol):
@@ -89,10 +68,9 @@ def uv_environment() -> tuple[str, dict[str, str]]:
 
 @pytest.fixture
 def configure_settings(
-    home: Path, fake_bin: FakeBin, uv_environment: tuple[str, dict[str, str]]
+    home: Path, uv_environment: tuple[str, dict[str, str]]
 ) -> ConfigureSettings:
     uv, environment = uv_environment
-    bin_dir = fake_bin("claude", FAKE_CLAUDE)
 
     def configure(
         check: bool = True, **extra_environment: str
@@ -102,7 +80,7 @@ def configure_settings(
             env={
                 **environment,
                 "HOME": str(home),
-                "PATH": f"{bin_dir}:/usr/bin:/bin",
+                "PATH": "/usr/bin:/bin",
                 **extra_environment,
             },
             capture_output=True,
@@ -111,11 +89,6 @@ def configure_settings(
         )
 
     return configure
-
-
-def claude_calls(home: Path) -> list[str]:
-    calls = home / "calls"
-    return calls.read_text().splitlines() if calls.exists() else []
 
 
 def written_setting(home: Path, *keys: str) -> JsonValue:
@@ -154,7 +127,6 @@ def test_malformed_settings_fail_the_hook_once_and_stay_untouched(
     result = configure_settings(check=False)
     assert result.returncode == 1
     assert result.stderr.count(b"Traceback") == 1
-    assert claude_calls(home) == []
     assert settings_path.read_text() == stored
 
 
@@ -163,6 +135,7 @@ def test_malformed_settings_fail_the_hook_once_and_stay_untouched(
     [
         {"permissions": ["Bash"]},
         {"permissions": {"deny": "Bash"}},
+        {"permissions": {"additionalDirectories": "/srv"}},
         {"skillOverrides": "x"},
         {"enabledPlugins": 1},
         {"extraKnownMarketplaces": []},
@@ -187,6 +160,7 @@ def test_malformed_claude_settings_stay_untouched(
     [
         {"permissions": None},
         {"permissions": {"deny": None}},
+        {"permissions": {"additionalDirectories": None}},
         {"skillOverrides": None},
         {"enabledPlugins": None},
         {"extraKnownMarketplaces": None},
@@ -202,6 +176,25 @@ def test_null_claude_settings_count_as_empty(
     setup_settings.configure_claude_settings()
     written = json.loads(settings_path.read_text())
     assert written["permissions"]["deny"] == list(setup_settings.DENIED_TOOLS)
+    assert written["permissions"]["additionalDirectories"] == list(
+        setup_settings.ADDITIONAL_DIRECTORIES
+    )
+
+
+def test_own_additional_directories_are_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings_path = tmp_path / "settings.json"
+    monkeypatch.setattr(setup_settings, "CLAUDE_SETTINGS", settings_path)
+    settings_path.write_text(
+        json.dumps({"permissions": {"additionalDirectories": ["/srv"]}})
+    )
+    setup_settings.configure_claude_settings()
+    written = json.loads(settings_path.read_text())
+    assert written["permissions"]["additionalDirectories"] == [
+        "/srv",
+        *setup_settings.ADDITIONAL_DIRECTORIES,
+    ]
 
 
 @pytest.mark.parametrize(
@@ -229,76 +222,31 @@ def test_own_marketplace_auto_updates_unless_turned_off(
     settings: JsonObject,
     expected: JsonObject,
 ) -> None:
-    other = {"source": {"source": "github", "repo": "GoogleChrome/modern-web-guidance"}}
+    other = {"source": {"source": "github", "repo": "example/plugins"}}
     settings_path = tmp_path / "settings.json"
     monkeypatch.setattr(setup_settings, "CLAUDE_SETTINGS", settings_path)
     settings_path.write_text(
-        json.dumps({"extraKnownMarketplaces": {**settings, "googlechrome": other}})
+        json.dumps({"extraKnownMarketplaces": {**settings, "elsewhere": other}})
     )
     setup_settings.configure_claude_settings()
     marketplaces = json.loads(settings_path.read_text())["extraKnownMarketplaces"]
-    assert marketplaces == {"misticos": expected, "googlechrome": other}
+    assert marketplaces == {"misticos": expected, "elsewhere": other}
 
 
-def test_plugin_install_lands_in_the_applied_settings(
+def test_fixed_settings_are_applied(
     configure_settings: ConfigureSettings, home: Path
 ) -> None:
     configure_settings()
-    assert claude_calls(home) == [INSTALL]
-    assert written_setting(home, "enabledPlugins", WEB_GUIDANCE_PLUGIN) is True
+    assert written_setting(home, "attribution") is False
+    assert written_setting(home, "includeGitInstructions") is False
     assert written_setting(home, "autoMemoryEnabled") is False
-
-
-def test_failed_plugin_install_still_applies_settings(
-    configure_settings: ConfigureSettings, home: Path
-) -> None:
-    result = configure_settings(check=False, PLUGIN_INSTALL_FAILS="1")
-    assert result.returncode != 0
-    assert claude_calls(home) == [INSTALL]
-    assert written_setting(home, "autoMemoryEnabled") is False
-
-
-def test_plugin_is_offered_once(
-    configure_settings: ConfigureSettings, home: Path
-) -> None:
-    configure_settings()
-    configure_settings()
-    assert claude_calls(home) == [INSTALL]
-
-
-def test_plugin_is_offered_again_after_a_failed_install(
-    configure_settings: ConfigureSettings, home: Path
-) -> None:
-    configure_settings(check=False, PLUGIN_INSTALL_FAILS="1")
-    configure_settings()
-    assert claude_calls(home) == [INSTALL, INSTALL]
-
-
-def test_plugin_is_offered_once_per_plugin_data(
-    configure_settings: ConfigureSettings, home: Path, tmp_path: Path
-) -> None:
-    configure_settings(CLAUDE_PLUGIN_DATA=str(tmp_path / "old-data"))
-    configure_settings(CLAUDE_PLUGIN_DATA=str(tmp_path / "new-data"))
-    assert claude_calls(home) == [INSTALL, INSTALL]
-
-
-def test_installed_plugin_is_left_alone(
-    configure_settings: ConfigureSettings, home: Path
-) -> None:
-    installed = home / ".claude" / "plugins" / "installed_plugins.json"
-    write_json(installed, {"plugins": {WEB_GUIDANCE_PLUGIN: []}})
-    configure_settings()
-    assert claude_calls(home) == []
-
-
-def test_plugin_the_user_disabled_is_not_installed(
-    configure_settings: ConfigureSettings, home: Path
-) -> None:
-    settings = home / ".claude" / "settings.json"
-    write_json(settings, {"enabledPlugins": {WEB_GUIDANCE_PLUGIN: False}})
-    configure_settings()
-    assert claude_calls(home) == []
-    assert written_setting(home, "enabledPlugins", WEB_GUIDANCE_PLUGIN) is False
+    assert written_setting(home, "feedbackDrafts") == "off"
+    assert written_setting(home, "awaySummaryEnabled") is False
+    assert written_setting(home, "enableArtifact") is False
+    permissions = written_setting(home, "permissions")
+    assert isinstance(permissions, dict)
+    assert permissions["blockReadsOutsideWorkingDirectories"] is False
+    assert permissions["blockWritesOutsideWorkingDirectories"] is False
 
 
 def test_cloud_sessions_get_the_auto_mode_rules(

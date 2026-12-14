@@ -12,12 +12,12 @@ import os
 import shutil
 import sys
 import tomllib
+from collections.abc import Iterable
 from pathlib import Path
 
 import tomli_w
 from atomic_write import write_atomically
 from json_values import JsonObject
-from web_guidance import WEB_GUIDANCE_PLUGIN, offer_web_guidance_plugin
 
 HOME = Path.home()
 CLAUDE_SETTINGS = HOME / ".claude" / "settings.json"
@@ -26,17 +26,25 @@ AUTO_COMPACT_WINDOW_TOKENS = 400_000
 REMOTE_SERVER_NAMES = ("claude-code-remote", "Claude_Code_Remote")
 REMOTE_SESSION_TOOLS = (
     "archive_session",
+    "confirm_repository_trust",
+    "create_environment",
     "create_session",
+    "get_environment",
     "get_event",
     "interrupt_session",
+    "list_computer_folders",
     "list_environments",
     "list_events",
     "list_sessions",
     "read_documentation",
+    "request_computer_folder",
+    "request_credential",
     "set_session_tags",
     "set_session_title",
+    "switch_environment",
     "unarchive_session",
     "unwatch_url",
+    "update_environment",
     "update_trigger",
     "watch_url",
 )
@@ -48,12 +56,20 @@ OWN_MARKETPLACE_SOURCE: JsonObject = {
 }
 USER_INVOCABLE_ONLY = "user-invocable-only"
 USER_INVOCABLE_ONLY_SKILLS = (
+    "anthropic-skills:artifact-emulator",
+    "anthropic-skills:built-in-browser",
     "anthropic-skills:chrome-browser",
     "anthropic-skills:computer-use",
+    "anthropic-skills:docs",
+    "anthropic-skills:docx",
+    "anthropic-skills:pdf",
+    "anthropic-skills:pptx",
+    "anthropic-skills:xlsx",
     "artifact-capabilities",
     "artifact-design",
     "artifact-diagramming",
     "artifact-pr-review",
+    "claude-api",
     "code-review",
     "dataviz",
     "fewer-permission-prompts",
@@ -67,12 +83,16 @@ USER_INVOCABLE_ONLY_SKILLS = (
     "simplify",
     "update-config",
 )
+ADDITIONAL_DIRECTORIES = ("/mnt/project-files",)
 DENIED_TOOLS = (
     *(
         f"mcp__{server}__{tool}"
         for server in REMOTE_SERVER_NAMES
         for tool in REMOTE_SESSION_TOOLS
     ),
+    "Agent(claude)",
+    "Agent(claude-code-guide)",
+    "Agent(statusline-setup)",
     "ArtifactData",
     "CronCreate",
     "CronDelete",
@@ -160,23 +180,33 @@ def setting[Kind: (dict, list)](
     return value
 
 
-def plugin_choice(plugin: str) -> bool | None:
-    enabled = setting(read_json(CLAUDE_SETTINGS), "enabledPlugins", dict)
-    choice = enabled.get(plugin)
-    return choice if isinstance(choice, bool) else None
+def with_missing(present: list, wanted: Iterable[str]) -> list:
+    return present + [item for item in wanted if item not in present]
+
+
+def configured_permissions(settings: JsonObject) -> JsonObject:
+    permissions = dict(setting(settings, "permissions", dict))
+    permissions["deny"] = with_missing(setting(permissions, "deny", list), DENIED_TOOLS)
+    permissions["additionalDirectories"] = with_missing(
+        setting(permissions, "additionalDirectories", list), ADDITIONAL_DIRECTORIES
+    )
+    permissions["blockReadsOutsideWorkingDirectories"] = False
+    permissions["blockWritesOutsideWorkingDirectories"] = False
+    return permissions
 
 
 def configure_claude_settings() -> None:
     CLAUDE_SETTINGS.parent.mkdir(parents=True, exist_ok=True)
     settings = read_json(CLAUDE_SETTINGS)
     wanted = dict(settings)
-    wanted["attribution"] = {"commit": "", "pr": "", "sessionUrl": False}
+    wanted["attribution"] = False
+    wanted["includeGitInstructions"] = False
     wanted["autoMemoryEnabled"] = False
     wanted["autoCompactWindow"] = AUTO_COMPACT_WINDOW_TOKENS
-    permissions = dict(setting(settings, "permissions", dict))
-    denied = setting(permissions, "deny", list)
-    permissions["deny"] = denied + [tool for tool in DENIED_TOOLS if tool not in denied]
-    wanted["permissions"] = permissions
+    wanted["feedbackDrafts"] = "off"
+    wanted["awaySummaryEnabled"] = False
+    wanted["enableArtifact"] = False
+    wanted["permissions"] = configured_permissions(settings)
     wanted["skillOverrides"] = {
         **dict.fromkeys(USER_INVOCABLE_ONLY_SKILLS, USER_INVOCABLE_ONLY),
         **setting(settings, "skillOverrides", dict),
@@ -246,12 +276,8 @@ def configure_codex() -> None:
 
 
 def main() -> None:
-    web_guidance_choice = plugin_choice(WEB_GUIDANCE_PLUGIN)
-    try:
-        offer_web_guidance_plugin(web_guidance_choice)
-    finally:
-        configure_claude_settings()
-        configure_codex()
+    configure_claude_settings()
+    configure_codex()
 
 
 if __name__ == "__main__":
