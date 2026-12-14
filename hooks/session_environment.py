@@ -19,7 +19,7 @@ SESSION_ENVIRONMENT_SCRIPT = PLUGIN_ROOT / "hooks" / "session_environment.sh"
 def session_environment_command() -> str:
     script = str(SESSION_ENVIRONMENT_SCRIPT)
     python = str(Path(sys.executable).resolve())
-    return shlex.join([".", script, str(SHIMS_DIR), str(project_dir()), python])
+    return shlex.join([".", script, str(SHIMS_DIR), project_dir(), python])
 
 
 def main() -> None:

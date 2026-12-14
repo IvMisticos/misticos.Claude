@@ -182,7 +182,7 @@ def register_plugin_tools() -> list[str]:
 def project_uses(tool: PluginTool) -> bool:
     return any(
         has_any_file(directory, tool.lazy_unless_project_has)
-        for directory in directories_under(project_dir())
+        for directory in directories_under(Path(project_dir()))
     )
 
 
@@ -315,7 +315,7 @@ def install_cloud_tools() -> None:
         failed += install_plugin_tools()
         link_installed_plugin_binaries()
     failed += set_up_git_lfs()
-    failed += install_mise_tools_of_projects(project_dir())
+    failed += install_mise_tools_of_projects(Path(project_dir()))
     exit_if_any_failed(failed)
 
 
