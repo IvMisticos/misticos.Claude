@@ -12,7 +12,6 @@ from typing import NamedTuple
 
 from hook_io import (
     HookEvent,
-    event_name_of,
     hook_event_of,
     is_subagent,
     read_payload,
@@ -133,7 +132,7 @@ def main() -> None:
         nags, memory = nags_from_transcript(event, payload, memory)
         write_record(state_file, memory)
     if nags:
-        write_context(event_name_of(payload), " ".join(nags))
+        write_context(event, " ".join(nags))
 
 
 if __name__ == "__main__":

@@ -10,7 +10,6 @@ from collections.abc import Sequence
 
 from hook_io import (
     HookEvent,
-    event_name_of,
     hook_event_of,
     is_subagent,
     read_payload,
@@ -100,7 +99,7 @@ def main() -> None:
         return
     reminder = reminder_for(event, payload, part)
     if reminder:
-        write_context(event_name_of(payload), reminder)
+        write_context(event, reminder)
 
 
 if __name__ == "__main__":

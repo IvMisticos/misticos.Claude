@@ -64,7 +64,7 @@ def offer_agent_folder(payload: JsonObject) -> None:
         return
     folder.mkdir(parents=True, exist_ok=True)
     note = SCRATCH_FOLDER_NOTE.format(folder=folder)
-    write_context("SubagentStart", note)
+    write_context(HookEvent.SUBAGENT_START, note)
 
 
 def delete_in_background(folder: Path) -> None:

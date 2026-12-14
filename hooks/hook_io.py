@@ -20,7 +20,7 @@ class HookEvent(StrEnum):
 
 
 class ContextFields(TypedDict):
-    hookEventName: str
+    hookEventName: HookEvent
     additionalContext: str
 
 
@@ -52,14 +52,9 @@ def transcript_path_of(payload: JsonObject) -> str | None:
     return absolute_path_at(payload, "transcript_path")
 
 
-def event_name_of(payload: JsonObject) -> str:
-    event = payload.get("hook_event_name")
-    return event if isinstance(event, str) else ""
-
-
 def hook_event_of(payload: JsonObject) -> HookEvent | None:
     try:
-        return HookEvent(event_name_of(payload))
+        return HookEvent(payload.get("hook_event_name"))
     except ValueError:
         return None
 
@@ -88,7 +83,7 @@ def cwd_of(payload: JsonObject) -> str:
     return cwd if isinstance(cwd, str) and cwd else os.getcwd()
 
 
-def write_context(event: str, context: str) -> None:
+def write_context(event: HookEvent, context: str) -> None:
     fields: ContextFields = {"hookEventName": event, "additionalContext": context}
     output: ContextOutput = {"hookSpecificOutput": fields}
     json.dump(output, sys.stdout)

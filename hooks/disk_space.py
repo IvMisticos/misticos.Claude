@@ -16,7 +16,7 @@ from disks import BYTES_PER_MIB, Disk, disks
 from hook_io import (
     agent_session_key,
     cwd_of,
-    event_name_of,
+    hook_event_of,
     read_payload,
     run_hook,
     scratchpad_of,
@@ -96,8 +96,9 @@ def main() -> None:
     agent_key = agent_session_key(payload)
     low_disks = disks_to_note(agent_key, disks(paths)) if agent_key else []
     note = disk_note(cleanup, low_disks)
-    if note:
-        write_context(event_name_of(payload), note)
+    event = hook_event_of(payload)
+    if note and event:
+        write_context(event, note)
 
 
 if __name__ == "__main__":
