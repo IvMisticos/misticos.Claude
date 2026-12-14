@@ -134,6 +134,7 @@ def test_malformed_settings_fail_the_hook_once_and_stay_untouched(
     "settings",
     [
         {"permissions": ["Bash"]},
+        {"permissions": {"allow": "Bash"}},
         {"permissions": {"deny": "Bash"}},
         {"permissions": {"additionalDirectories": "/srv"}},
         {"skillOverrides": "x"},
@@ -159,6 +160,7 @@ def test_malformed_claude_settings_stay_untouched(
     "settings",
     [
         {"permissions": None},
+        {"permissions": {"allow": None}},
         {"permissions": {"deny": None}},
         {"permissions": {"additionalDirectories": None}},
         {"skillOverrides": None},
@@ -175,6 +177,7 @@ def test_null_claude_settings_count_as_empty(
     settings_path.write_text(json.dumps(settings))
     setup_settings.configure_claude_settings()
     written = json.loads(settings_path.read_text())
+    assert written["permissions"]["allow"] == list(setup_settings.ALLOWED_TOOLS)
     assert written["permissions"]["deny"] == list(setup_settings.DENIED_TOOLS)
     assert written["permissions"]["additionalDirectories"] == list(
         setup_settings.ADDITIONAL_DIRECTORIES

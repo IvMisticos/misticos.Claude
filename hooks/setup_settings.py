@@ -84,6 +84,13 @@ USER_INVOCABLE_ONLY_SKILLS = (
     "update-config",
 )
 ADDITIONAL_DIRECTORIES = ("/mnt/project-files",)
+ALLOWED_TOOLS = (
+    "Bash(gh api *repos/*/pulls/*/ccr/auto_merge*)",
+    "Bash(gh api *repos/*/pulls/*/ccr/ready_for_review*)",
+    "Bash(gh api *repos/*/pulls/*/merge*)",
+    "Bash(gh pr merge *)",
+    "Bash(gh pr ready *)",
+)
 DENIED_TOOLS = (
     *(
         f"mcp__{server}__{tool}"
@@ -186,6 +193,9 @@ def with_missing(present: list, wanted: Iterable[str]) -> list:
 
 def configured_permissions(settings: JsonObject) -> JsonObject:
     permissions = dict(setting(settings, "permissions", dict))
+    permissions["allow"] = with_missing(
+        setting(permissions, "allow", list), ALLOWED_TOOLS
+    )
     permissions["deny"] = with_missing(setting(permissions, "deny", list), DENIED_TOOLS)
     permissions["additionalDirectories"] = with_missing(
         setting(permissions, "additionalDirectories", list), ADDITIONAL_DIRECTORIES
