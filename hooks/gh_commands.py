@@ -4,7 +4,6 @@ from collections.abc import Sequence
 from typing import NamedTuple
 
 from gh_arguments import API_COMMAND, CREATE_SUBCOMMANDS, PR_COMMAND, gh_arguments
-from json_values import JsonValue
 
 COMMAND_SEPARATORS = "();<>|&\n"
 WORD_SEPARATORS = " \t\r"
@@ -38,19 +37,6 @@ def shell_tokens(command: str) -> list[str]:
         return []
 
 
-def command_tokens(command: JsonValue) -> list[str]:
-    if isinstance(command, str):
-        return shell_tokens(command)
-    if isinstance(command, list):
-        return [
-            token
-            for part in command
-            if isinstance(part, str)
-            for token in shell_tokens(part)
-        ]
-    return []
-
-
 def is_command_separator(token: str) -> bool:
     return bool(token) and not token.strip(COMMAND_SEPARATORS)
 
@@ -59,10 +45,10 @@ def is_gh(word: str) -> bool:
     return word == "gh" or word.endswith("/gh")
 
 
-def gh_argument_lists(command: JsonValue) -> list[list[str]]:
+def gh_argument_lists(command: str) -> list[list[str]]:
     argument_lists: list[list[str]] = []
     current: list[str] | None = None
-    for token in command_tokens(command):
+    for token in shell_tokens(command):
         if is_command_separator(token):
             current = None
         elif current is not None:

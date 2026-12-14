@@ -380,23 +380,6 @@ def test_finds_pull_requests_the_session_worked_on(tmp_path: Path) -> None:
         "name": "ReadNotifications",
     }
     notified = 'Notification 1 <event>{"pr":"acme/gadgets#11"}</event>'
-    codex_call: JsonObject = {
-        "type": "function_call",
-        "name": "mcp__github__pull_request_read",
-        "call_id": "x1",
-        "arguments": json.dumps({"owner": "acme", "repo": "tools", "pullNumber": 4}),
-    }
-    codex_create: JsonObject = {
-        "type": "function_call",
-        "call_id": "call_1",
-        "name": "shell",
-        "arguments": json.dumps({"command": ["bash", "-lc", "gh pr new --fill"]}),
-    }
-    codex_created: JsonObject = {
-        "type": "function_call_output",
-        "call_id": "call_1",
-        "output": "https://github.com/acme/apps/pull/8\n",
-    }
     transcript = tmp_path / "transcript.jsonl"
     write_json_lines(
         transcript,
@@ -406,14 +389,11 @@ def test_finds_pull_requests_the_session_worked_on(tmp_path: Path) -> None:
         {"type": "user", "message": {"content": wake}},
         assistant_call(notifications),
         tool_result("n1", notified),
-        {"type": "response_item", "payload": codex_call},
         assistant_call(bash_call("gh pr view https://github.com/acme/cli/pull/5 -c")),
         assistant_call(bash_call("cd x && gh api repos/acme/api/pulls/6/comments")),
         assistant_call(bash_call("gh pr -R acme/docs view 12 | head")),
         assistant_call(bash_call("gh pr --repo=acme/web create --fill", "b1")),
         tool_result("b1", "https://github.com/acme/web/pull/10\n"),
-        {"type": "response_item", "payload": codex_create},
-        {"type": "response_item", "payload": codex_created},
         tool_use(PULL_REQUEST),
     )
     assert list(activity_in(transcript)) == [
@@ -421,12 +401,10 @@ def test_finds_pull_requests_the_session_worked_on(tmp_path: Path) -> None:
         PullRequest("acme", "widgets", 9),
         PullRequest("acme", "gadgets", 3),
         PullRequest("acme", "gadgets", 11),
-        PullRequest("acme", "tools", 4),
         PullRequest("acme", "cli", 5),
         PullRequest("acme", "api", 6),
         PullRequest("acme", "docs", 12),
         PullRequest("acme", "web", 10),
-        PullRequest("acme", "apps", 8),
     ]
 
 
@@ -475,28 +453,6 @@ def test_ignores_pull_requests_the_session_only_mentioned(tmp_path: Path) -> Non
         assistant_call({"type": "text", "text": link}),
     )
     assert activity_in(transcript) == {}
-
-
-def test_codex_create_result_matches_by_call_id(tmp_path: Path) -> None:
-    create: JsonObject = {
-        "type": "function_call",
-        "id": "fc_1",
-        "call_id": "call_1",
-        "name": "mcp__github__create_pull_request",
-        "arguments": json.dumps({"owner": "acme", "repo": "apps"}),
-    }
-    created: JsonObject = {
-        "type": "function_call_output",
-        "call_id": "call_1",
-        "output": json.dumps({"url": "https://github.com/acme/apps/pull/8"}),
-    }
-    transcript = tmp_path / "transcript.jsonl"
-    write_json_lines(
-        transcript,
-        {"type": "response_item", "payload": create},
-        {"type": "response_item", "payload": created},
-    )
-    assert list(activity_in(transcript)) == [PullRequest("acme", "apps", 8)]
 
 
 def test_create_call_without_id_reads_no_other_entries(tmp_path: Path) -> None:
