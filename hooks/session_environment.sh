@@ -1,4 +1,5 @@
-. "$1/lib/git_identity.sh" || return 0
+[ -r "$1/lib/git_identity.sh" ] || return 0
+. "$1/lib/git_identity.sh"
 PATH=${PATH#"$1":}
 mise_shims="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/shims"
 case :$PATH: in

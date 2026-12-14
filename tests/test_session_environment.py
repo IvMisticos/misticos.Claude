@@ -9,12 +9,17 @@ from conftest import ROOT, without_session_variables
 
 SESSION_ENVIRONMENT = ROOT / "hooks" / "session_environment.py"
 SESSION_SHELL_LIBRARY = ROOT / "hooks" / "session_environment.sh"
-SESSION_SHELLS = pytest.mark.parametrize(
-    "shell",
-    [
-        pytest.param(["bash", "-c"], id="bash"),
-        pytest.param(["zsh", "-f", "-c"], id="zsh"),
-    ],
+INTERACTIVE_STYLE_SHELLS = [
+    pytest.param(["bash", "-c"], id="bash"),
+    pytest.param(["zsh", "-f", "-c"], id="zsh"),
+]
+POSIX_MODE_SHELLS = [
+    pytest.param(["bash", "--posix", "-c"], id="bash-posix"),
+    pytest.param(["zsh", "--emulate", "sh", "-f", "-c"], id="zsh-sh"),
+]
+SESSION_SHELLS = pytest.mark.parametrize("shell", INTERACTIVE_STYLE_SHELLS)
+SESSION_AND_POSIX_SHELLS = pytest.mark.parametrize(
+    "shell", [*INTERACTIVE_STYLE_SHELLS, *POSIX_MODE_SHELLS]
 )
 
 
@@ -103,7 +108,7 @@ def test_mise_shims_follow_the_plugin_shims_after_every_source(
     assert sourced.stdout == f"{shims}:{mise_shims}:/usr/bin:/bin\n"
 
 
-@SESSION_SHELLS
+@SESSION_AND_POSIX_SHELLS
 def test_missing_identity_library_leaves_the_environment_untouched(
     tmp_path: Path, shell: list[str]
 ) -> None:
