@@ -5,6 +5,7 @@
 # root = ["."]
 # ///
 
+import io
 import os
 import shlex
 import sys
@@ -27,9 +28,9 @@ def session_environment_command() -> str:
     return shlex.join([".", script, str(SHIMS_DIR), project_dir(), python])
 
 
-def is_plugin_line(line: str) -> bool:
+def is_plugin_line(line: bytes) -> bool:
     try:
-        words = shlex.split(line)
+        words = shlex.split(line.decode(errors="surrogateescape"))
     except ValueError:
         return False
     if len(words) < 3 or words[0] != ".":
@@ -43,14 +44,29 @@ def is_plugin_line(line: str) -> bool:
     )
 
 
-def without_plugin_lines(text: str) -> str:
-    kept = [line for line in text.splitlines() if not is_plugin_line(line)]
-    return "".join(f"{line}\n" for line in kept)
+def without_plugin_lines(content: bytes) -> bytes:
+    lines = io.BytesIO(content).readlines()
+    return b"".join(line for line in lines if not is_plugin_line(line))
 
 
-def write_if_changed(path: Path, text: str) -> None:
-    if path.read_text() != text:
-        write_atomically(path, text)
+def with_current_line(content: bytes) -> bytes:
+    separator = b"" if content.endswith(b"\n") or not content else b"\n"
+    command = session_environment_command().encode(errors="surrogateescape")
+    return content + separator + command + b"\n"
+
+
+def clean_other_hook_file(path: Path) -> None:
+    content = path.read_bytes()
+    cleaned = without_plugin_lines(content)
+    if cleaned != content:
+        write_atomically(path, cleaned)
+
+
+def record_in_env_file(path: Path) -> None:
+    content = path.read_bytes()
+    updated = with_current_line(without_plugin_lines(content))
+    if updated != content:
+        write_atomically(path, updated)
 
 
 def main() -> None:
@@ -59,13 +75,10 @@ def main() -> None:
         return
     env_path = Path(env_file)
     env_path.touch()
-    for hook_file in sorted(
-        {env_path, *env_path.parent.glob("sessionstart-hook-*.sh")}
-    ):
-        cleaned = without_plugin_lines(hook_file.read_text())
-        if hook_file == env_path:
-            cleaned += session_environment_command() + "\n"
-        write_if_changed(hook_file, cleaned)
+    other_files = set(env_path.parent.glob("sessionstart-hook-*.sh")) - {env_path}
+    for hook_file in sorted(other_files):
+        clean_other_hook_file(hook_file)
+    record_in_env_file(env_path)
 
 
 if __name__ == "__main__":

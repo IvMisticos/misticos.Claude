@@ -303,3 +303,22 @@ def test_leaves_unchanged_files_alone(tmp_path: Path) -> None:
     assert untouched.stat().st_mtime_ns == 1
     assert env_file.stat().st_ino == first
     assert len(env_file.read_text().splitlines()) == 1
+
+
+def test_other_hook_files_stay_byte_identical_without_our_line(tmp_path: Path) -> None:
+    other = tmp_path / "sessionstart-hook-1.sh"
+    content = b"export A=\xff\xfe\nexport B=$'x\x1ey'\r\nexport C=a\x0bb\x85c\r"
+    other.write_bytes(content)
+    run_hook(tmp_path / "sessionstart-hook-2.sh")
+    assert other.read_bytes() == content
+
+
+def test_other_hook_file_keeps_its_bytes_when_our_line_is_dropped(
+    tmp_path: Path,
+) -> None:
+    other = tmp_path / "sessionstart-hook-1.sh"
+    stale = plugin_line(tmp_path / "old").encode()
+    other.write_bytes(b"export A=\xff\n" + stale + b"\nexport B=a\x1eb\x85\n")
+    run_hook(tmp_path / "sessionstart-hook-2.sh")
+    assert other.read_bytes() == b"export A=\xff\nexport B=a\x1eb\x85\n"
+    assert len((tmp_path / "sessionstart-hook-2.sh").read_text().splitlines()) == 1
