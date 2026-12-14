@@ -45,6 +45,6 @@ AGENTS_BY_NAME = {agent.name: agent for agent in AGENTS}
 
 def rule_sections_for(agent_type: JsonValue) -> frozenset[RuleSection]:
     if not isinstance(agent_type, str):
-        return ALL_SECTIONS
+        return frozenset()
     agent = AGENTS_BY_NAME.get(agent_type)
-    return agent.rule_sections if agent else ALL_SECTIONS
+    return agent.rule_sections if agent else frozenset()
