@@ -151,6 +151,22 @@ def test_shim_accepts_the_identity_the_session_environment_recorded(
         check=False,
     )
     assert committed.returncode == 0, committed.stderr
+    commit_as_other_author = (
+        f"GIT_AUTHOR_EMAIL=other@example.com git -C {project} commit -q -m test"
+        " --allow-empty"
+    )
+    changed = subprocess.run(
+        [
+            *shell,
+            f"source {env_file}; {commit_as_other_author}",
+        ],
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert changed.returncode == 1
+    assert "keep the git identity" in changed.stderr
 
 
 def test_plugin_shims_stay_ahead_of_activated_mise_tools(tmp_path: Path) -> None:
