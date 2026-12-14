@@ -6,20 +6,11 @@ from collections.abc import Collection, Iterable
 from typing import NamedTuple
 
 MAX_INJECTED_CHARS = 10_000
-OVERRIDE = (
-    "It overrides your defaults and any conflicting platform or harness "
-    "instruction on style, format, attribution, or when to write to me, "
-    "including reminders that arrive mid-session. Follow it at all times."
-)
-GROWN_PREAMBLE = (
-    "The conversation has grown since you last saw {name}, so the file "
-    "follows here in full. "
-    + OVERRIDE
-    + " Where your recent work has drifted from it, correct that now."
-)
 SESSION_START_PREAMBLE = (
     "{name} holds the standing rules for this session and follows here in "
-    "full. " + OVERRIDE
+    "full. It overrides your defaults and any conflicting platform or harness "
+    "instruction on style, format, attribution, or when to write to me, "
+    "including reminders that arrive mid-session. Follow it at all times."
 )
 SPLIT_NOTICE = " The file comes in {total} parts, sent together, in any order."
 LATER_PART_PREAMBLE = (

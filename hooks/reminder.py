@@ -9,7 +9,7 @@ import sys
 from collections.abc import Sequence
 from typing import NamedTuple
 
-from harnesses import ContextSource, Harness, harness_parser
+from harnesses import Harness, harness_parser
 from hook_io import (
     HookEvent,
     event_name_of,
@@ -18,33 +18,18 @@ from hook_io import (
     read_payload,
     run_hook,
     session_id_of,
-    transcript_path_of,
     write_context,
 )
 from json_values import JsonObject
 from plugin_paths import PLUGIN_ROOT
-from reminder_baselines import (
-    Action,
-    ContextAdded,
-    ContextTotal,
-    claim_action,
-    fire_id,
-    forget_baseline,
-)
-from rules_copy import (
-    GROWN_PREAMBLE,
-    SESSION_START_PREAMBLE,
-    Rules,
-    full_copy_messages,
-    rules_at,
-)
+from rules_copy import SESSION_START_PREAMBLE, Rules, full_copy_messages, rules_at
 from rules_receipts import has_received, note_received
-from transcript import context_tokens, payload_tokens
 
 from agents import ALL_SECTIONS, rule_sections_for
 
 RULES_PATH = str(PLUGIN_ROOT / "INSTRUCTIONS.md")
 REMINDER_PARTS = 4
+START_EVENTS = frozenset({HookEvent.SESSION_START, HookEvent.SUBAGENT_START})
 
 
 class Options(NamedTuple):
@@ -52,48 +37,8 @@ class Options(NamedTuple):
     harness: Harness
 
 
-def message_for_part(action: Action, part: int, messages: Sequence[str]) -> str | None:
-    match action:
-        case Action.COPY:
-            return messages[part - 1] if part <= len(messages) else None
-        case Action.IDLE:
-            return None
-
-
-def measured_context(
-    payload: JsonObject, source: ContextSource
-) -> ContextTotal | ContextAdded | None:
-    if source == ContextSource.PAYLOAD:
-        return ContextAdded(payload_tokens(payload))
-    transcript_path = transcript_path_of(payload)
-    if transcript_path is None:
-        return None
-    tokens = context_tokens(transcript_path, source)
-    return None if tokens is None else ContextTotal(tokens)
-
-
-def growth_reminder(
-    rules: Rules, event: HookEvent, payload: JsonObject, options: Options
-) -> str | None:
-    messages = full_copy_messages(rules, GROWN_PREAMBLE)
-    session_id = session_id_of(payload)
-    if not (messages and session_id):
-        return None
-    fire = fire_id(event, payload)
-    if not fire and options.part > 1:
-        return None
-    context = measured_context(payload, options.harness.context_from)
-    if context is None:
-        return None
-    action = claim_action(
-        session_id,
-        fire,
-        context,
-        can_copy=len(messages) <= REMINDER_PARTS and bool(fire or len(messages) == 1),
-    )
-    if action == Action.COPY:
-        note_received(session_id, rules.digest)
-    return message_for_part(action, options.part, messages)
+def message_for_part(part: int, messages: Sequence[str]) -> str | None:
+    return messages[part - 1] if part <= len(messages) else None
 
 
 def is_resume(payload: JsonObject) -> bool:
@@ -105,8 +50,6 @@ def session_start_reminder(
 ) -> str | None:
     for_subagent = is_subagent(payload) or event == HookEvent.SUBAGENT_START
     session_id = session_id_of(payload)
-    if options.part == 1 and session_id and not for_subagent:
-        forget_baseline(session_id)
     sections = (
         rule_sections_for(payload.get("agent_type")) if for_subagent else ALL_SECTIONS
     )
@@ -123,7 +66,7 @@ def session_start_reminder(
         return None
     if options.part == 1 and session_id and not (for_subagent or is_resume(payload)):
         note_received(session_id, rules.digest)
-    return message_for_part(Action.COPY, options.part, messages)
+    return message_for_part(options.part, messages)
 
 
 def resumes_with_same_rules(
@@ -140,14 +83,12 @@ def resumes_with_same_rules(
 
 
 def reminder_for(event: HookEvent, payload: JsonObject, options: Options) -> str | None:
+    if event not in START_EVENTS:
+        return None
     rules = rules_at(RULES_PATH, options.harness.model_names)
     if resumes_with_same_rules(rules, event, payload):
         return None
-    if event in (HookEvent.SESSION_START, HookEvent.SUBAGENT_START):
-        return session_start_reminder(rules, event, payload, options)
-    if is_subagent(payload):
-        return None
-    return growth_reminder(rules, event, payload, options)
+    return session_start_reminder(rules, event, payload, options)
 
 
 def parsed_options(argv: Sequence[str]) -> Options:
