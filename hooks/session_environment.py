@@ -10,6 +10,7 @@ import shlex
 import sys
 from pathlib import Path
 
+from atomic_write import write_atomically
 from plugin_paths import PLUGIN_ROOT
 
 SHIMS_DIR = PLUGIN_ROOT / "shims"
@@ -26,21 +27,30 @@ def session_environment_command() -> str:
     return shlex.join([".", script, str(SHIMS_DIR), project_dir(), python])
 
 
-def is_other_version_line(line: str) -> bool:
+def is_plugin_line(line: str) -> bool:
     try:
         words = shlex.split(line)
     except ValueError:
         return False
-    if len(words) != 5 or words[0] != ".":
+    if len(words) < 3 or words[0] != ".":
         return False
-    script = Path(words[1])
-    plugin_root = script.parent.parent
+    script, shims = Path(words[1]), Path(words[2])
     return (
-        script.relative_to(plugin_root)
-        == SESSION_ENVIRONMENT_SCRIPT.relative_to(PLUGIN_ROOT)
-        and plugin_root.parent == PLUGIN_ROOT.parent
-        and plugin_root != PLUGIN_ROOT
+        script.parent.name == "hooks"
+        and script.name == SESSION_ENVIRONMENT_SCRIPT.name
+        and shims.name == SHIMS_DIR.name
+        and script.parent.parent == shims.parent
     )
+
+
+def without_plugin_lines(text: str) -> str:
+    kept = [line for line in text.splitlines() if not is_plugin_line(line)]
+    return "".join(f"{line}\n" for line in kept)
+
+
+def write_if_changed(path: Path, text: str) -> None:
+    if path.read_text() != text:
+        write_atomically(path, text)
 
 
 def main() -> None:
@@ -48,18 +58,14 @@ def main() -> None:
     if os.name != "posix" or not env_file:
         return
     env_path = Path(env_file)
-    written = env_path.read_text() if env_path.exists() else ""
-    line = session_environment_command()
-    kept = [
-        kept_line
-        for kept_line in written.splitlines()
-        if not is_other_version_line(kept_line)
-    ]
-    if line not in kept:
-        kept.append(line)
-    updated = "".join(f"{kept_line}\n" for kept_line in kept)
-    if updated != written:
-        env_path.write_text(updated)
+    env_path.touch()
+    for hook_file in sorted(
+        {env_path, *env_path.parent.glob("sessionstart-hook-*.sh")}
+    ):
+        cleaned = without_plugin_lines(hook_file.read_text())
+        if hook_file == env_path:
+            cleaned += session_environment_command() + "\n"
+        write_if_changed(hook_file, cleaned)
 
 
 if __name__ == "__main__":

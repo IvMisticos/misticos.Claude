@@ -229,28 +229,77 @@ def test_mise_environment_reaches_the_shell(tmp_path: Path, shell: list[str]) ->
     assert sourced.stdout == "present\n"
 
 
-def stale_line(version: str) -> str:
-    script = ROOT.parent / version / "hooks" / "session_environment.sh"
-    return shlex.join([".", str(script), "/old/shims", "/project", "/old/python"])
-
-
-def test_drops_lines_this_plugin_wrote_for_other_versions(tmp_path: Path) -> None:
-    environment = without_session_variables(os.environ)
-    env_file = tmp_path / "session.sh"
-    foreign = "export OTHER_PLUGIN=1"
-    lookalike = shlex.join(
-        [".", "/elsewhere/v1/hooks/session_environment.sh", "/s", "/p", "/py"]
+def plugin_line(root: Path, *arguments: str) -> str:
+    return shlex.join(
+        [
+            ".",
+            str(root / "hooks" / "session_environment.sh"),
+            str(root / "shims"),
+            *arguments,
+        ]
     )
+
+
+def run_hook(env_file: Path) -> None:
+    subprocess.run(
+        [sys.executable, SESSION_ENVIRONMENT],
+        env={**without_session_variables(os.environ), "CLAUDE_ENV_FILE": str(env_file)},
+        check=True,
+    )
+
+
+def test_drops_old_lines_from_every_hook_file_of_the_session(tmp_path: Path) -> None:
+    earlier = tmp_path / "sessionstart-hook-1.sh"
+    later = tmp_path / "sessionstart-hook-3.sh"
+    current = tmp_path / "sessionstart-hook-2.sh"
+    other = tmp_path / "unrelated.sh"
+    cache_root = tmp_path / "cache" / "old-version"
+    earlier.write_text(f"{plugin_line(cache_root, '/p', '/py')}\nexport KEEP=1\n")
+    later.write_text(f"export KEEP=2\n{plugin_line(cache_root, '/p')}\n")
+    other.write_text(f"{plugin_line(cache_root)}\n")
+    run_hook(current)
+    assert earlier.read_text() == "export KEEP=1\n"
+    assert later.read_text() == "export KEEP=2\n"
+    assert other.read_text() == f"{plugin_line(cache_root)}\n"
+    assert (
+        current.read_text()
+        .splitlines()[0]
+        .startswith(f". {ROOT}/hooks/session_environment.sh {ROOT}/shims ")
+    )
+    assert len(current.read_text().splitlines()) == 1
+
+
+def test_drops_cache_and_checkout_lines_but_keeps_lookalikes(tmp_path: Path) -> None:
+    env_file = tmp_path / "sessionstart-hook-1.sh"
+    mismatched = shlex.join(
+        [".", "/a/hooks/session_environment.sh", "/b/shims", "/p", "/py"]
+    )
+    foreign = ". /other/plugin/hooks/setup.sh /other/shims"
     env_file.write_text(
-        f"{stale_line('v1')}\n{foreign}\n{stale_line('v2')}\n{lookalike}\n"
-    )
-    for _ in range(2):
-        subprocess.run(
-            [sys.executable, SESSION_ENVIRONMENT],
-            env={**environment, "CLAUDE_ENV_FILE": str(env_file)},
-            check=True,
+        "\n".join(
+            [
+                plugin_line(Path("/root/.claude/plugins/cache/misticos/misticos/abc")),
+                plugin_line(Path("/work/checkout")),
+                mismatched,
+                foreign,
+                "",
+            ]
         )
+    )
+    run_hook(env_file)
     lines = env_file.read_text().splitlines()
-    assert lines[:2] == [foreign, lookalike]
+    assert lines[:2] == [mismatched, foreign]
     assert len(lines) == 3
-    assert str(ROOT / "hooks" / "session_environment.sh") in lines[2]
+
+
+def test_leaves_unchanged_files_alone(tmp_path: Path) -> None:
+    untouched = tmp_path / "sessionstart-hook-1.sh"
+    env_file = tmp_path / "sessionstart-hook-2.sh"
+    untouched.write_text("export KEEP=1\n")
+    os.utime(untouched, ns=(1, 1))
+    run_hook(env_file)
+    first = env_file.stat().st_ino
+    run_hook(env_file)
+    assert untouched.stat().st_mtime_ns == 1
+    assert env_file.stat().st_ino == first
+    assert len(env_file.read_text().splitlines()) == 1
