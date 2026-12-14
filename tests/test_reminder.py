@@ -144,9 +144,8 @@ def test_agents_name_real_agent_files() -> None:
     assert {agent.name.removeprefix("misticos:") for agent in AGENTS} == names
 
 
-def test_other_subagents_get_every_section(home: Path) -> None:
-    sent = subagent_rules(home, "general-purpose")
-    assert all(heading in sent for heading in rule_headings())
+def test_other_subagents_get_no_rules(home: Path) -> None:
+    assert subagent_rules(home, "general-purpose") == ""
 
 
 @pytest.mark.parametrize(
