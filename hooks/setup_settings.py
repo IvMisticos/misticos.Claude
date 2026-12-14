@@ -17,7 +17,6 @@ from pathlib import Path
 import tomli_w
 from atomic_write import write_atomically
 from json_values import JsonObject
-from web_guidance import WEB_GUIDANCE_PLUGIN, offer_web_guidance_plugin
 
 HOME = Path.home()
 CLAUDE_SETTINGS = HOME / ".claude" / "settings.json"
@@ -168,12 +167,6 @@ def setting[Kind: (dict, list)](
     return value
 
 
-def plugin_choice(plugin: str) -> bool | None:
-    enabled = setting(read_json(CLAUDE_SETTINGS), "enabledPlugins", dict)
-    choice = enabled.get(plugin)
-    return choice if isinstance(choice, bool) else None
-
-
 def configure_claude_settings() -> None:
     CLAUDE_SETTINGS.parent.mkdir(parents=True, exist_ok=True)
     settings = read_json(CLAUDE_SETTINGS)
@@ -254,12 +247,8 @@ def configure_codex() -> None:
 
 
 def main() -> None:
-    web_guidance_choice = plugin_choice(WEB_GUIDANCE_PLUGIN)
-    try:
-        offer_web_guidance_plugin(web_guidance_choice)
-    finally:
-        configure_claude_settings()
-        configure_codex()
+    configure_claude_settings()
+    configure_codex()
 
 
 if __name__ == "__main__":

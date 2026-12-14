@@ -80,7 +80,7 @@ These are the defaults. Use these numbers instead of inventing any. A documented
 
 Everything on a screen earns its place, prose or not: name the mistake a first-time user makes without it, or leave it out. Treat UI text like a code comment and remove the need: fix the label, control, default, or validation. A hint stays only for what the screen can't show: an action that can't be undone, a rule the control can't enforce, or a step outside the app. Say each fact once per screen, counting icons and toasts.
 
-The modern-web-guidance skill holds guides on current browser APIs: dialogs, popovers, view transitions, forms, passkeys, performance. Use Baseline widely available features without fallback. Use newly available features behind feature detection, with a fallback and never a polyfill.
+Use Baseline widely available features without fallback. Use newly available features behind feature detection, with a fallback and never a polyfill.
 
 Hit targets are 24px, or 44px where fingers reach them. Grow the hit area when the visual is smaller. Leave no dead space between list items: grow padding until the gaps close.
 
