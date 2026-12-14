@@ -3,10 +3,10 @@ from pathlib import Path
 
 import pytest
 from conftest import (
+    added_context,
     append_json_lines,
     home_environment,
     run_json_hook,
-    text_at,
 )
 from json_values import JsonObject, JsonValue
 from reply_history import Prompt, Reply, transcript_history
@@ -23,12 +23,6 @@ WAKE_PROMPTS = [
 
 def run_hook(home: Path, payload: JsonObject) -> JsonValue:
     return run_json_hook(REPLY_NAGS, payload, env=home_environment(home))
-
-
-def claude_context(output: JsonValue) -> str | None:
-    return (
-        text_at(output, "hookSpecificOutput", "additionalContext") if output else None
-    )
 
 
 def nag_text(nag: str | None) -> str:
@@ -99,7 +93,7 @@ class Transcript:
             "transcript_path": str(self.path),
             **fields,
         }
-        return claude_context(run_hook(home, payload))
+        return added_context(run_hook(home, payload))
 
     def submit(self, home: Path, prompt: str) -> str | None:
         prompt_id = f"prompt-{self.count}"

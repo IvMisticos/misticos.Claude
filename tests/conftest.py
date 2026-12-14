@@ -187,6 +187,12 @@ def text_at(value: JsonValue, *keys: str) -> str:
     return text
 
 
+def added_context(output: JsonValue) -> str | None:
+    if output is None:
+        return None
+    return text_at(output, "hookSpecificOutput", "additionalContext")
+
+
 def hook_commands(script: str) -> dict[str, list[str]]:
     hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text())["hooks"]
     commands = {

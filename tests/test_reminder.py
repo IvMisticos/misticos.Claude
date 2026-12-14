@@ -3,11 +3,11 @@ from pathlib import Path
 
 import pytest
 from conftest import (
+    added_context,
     home_environment,
     hook_commands,
     plugin_hook_command,
     run_json_hook,
-    text_at,
 )
 from json_values import JsonObject, JsonValue
 from reminder import REMINDER_PARTS
@@ -24,15 +24,10 @@ def reminder(home: Path, part: int, payload: JsonObject) -> JsonValue:
     return run_json_hook(REMINDER, payload, str(part), env=home_environment(home))
 
 
-def context(output: JsonValue) -> str | None:
-    if output is None:
-        return None
-    return text_at(output, "hookSpecificOutput", "additionalContext")
-
-
 def all_parts(home: Path, payload: JsonObject) -> list[str | None]:
     return [
-        context(reminder(home, part, payload)) for part in range(1, REMINDER_PARTS + 1)
+        added_context(reminder(home, part, payload))
+        for part in range(1, REMINDER_PARTS + 1)
     ]
 
 
@@ -110,7 +105,7 @@ def test_a_main_session_of_a_skipped_type_gets_the_file(home: Path) -> None:
         "session_id": "s1",
         "agent_type": "misticos:scout",
     }
-    assert context(reminder(home, 1, payload))
+    assert added_context(reminder(home, 1, payload))
 
 
 def subagent_rules(home: Path, agent_type: str) -> str:
@@ -166,7 +161,7 @@ def test_session_start_with_a_non_text_session_id_still_sends_the_rules(
     home: Path,
 ) -> None:
     payload: JsonObject = {"hook_event_name": "SessionStart", "session_id": 1}
-    assert context(reminder(home, 1, payload))
+    assert added_context(reminder(home, 1, payload))
 
 
 @pytest.mark.parametrize("event", ["UserPromptSubmit", "PostToolBatch"])
