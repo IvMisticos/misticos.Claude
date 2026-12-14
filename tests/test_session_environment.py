@@ -322,3 +322,12 @@ def test_other_hook_file_keeps_its_bytes_when_our_line_is_dropped(
     run_hook(tmp_path / "sessionstart-hook-2.sh")
     assert other.read_bytes() == b"export A=\xff\nexport B=a\x1eb\x85\n"
     assert len((tmp_path / "sessionstart-hook-2.sh").read_text().splitlines()) == 1
+
+
+def test_other_hook_files_keep_their_inode(tmp_path: Path) -> None:
+    other = tmp_path / "sessionstart-hook-1.sh"
+    other.write_text(f"{plugin_line(tmp_path / 'old')}\nexport A=1\n")
+    inode = other.stat().st_ino
+    run_hook(tmp_path / "sessionstart-hook-2.sh")
+    assert other.read_text() == "export A=1\n"
+    assert other.stat().st_ino == inode

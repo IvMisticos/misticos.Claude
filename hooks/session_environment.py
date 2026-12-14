@@ -59,7 +59,8 @@ def clean_other_hook_file(path: Path) -> None:
     content = path.read_bytes()
     cleaned = without_plugin_lines(content)
     if cleaned != content:
-        write_atomically(path, cleaned)
+        with path.open("wb") as hook_file:
+            hook_file.write(cleaned)
 
 
 def record_in_env_file(path: Path) -> None:
