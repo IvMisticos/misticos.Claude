@@ -23,7 +23,6 @@ BLOCK_BREAKS = (r"(?=\n\n# )", r"(?=\n\n)", r"(?=\n)")
 
 
 class Rules(NamedTuple):
-    path: str
     name: str
     text: str
     digest: str
@@ -35,7 +34,7 @@ def rules_digest(text: str) -> str:
 
 def rules_at(path: str) -> Rules:
     text = rules_file_text(path)
-    return Rules(path, os.path.basename(path), text, rules_digest(text))
+    return Rules(os.path.basename(path), text, rules_digest(text))
 
 
 def with_model_names(text: str) -> str:
