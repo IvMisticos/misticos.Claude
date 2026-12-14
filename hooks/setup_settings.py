@@ -1,27 +1,20 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.13"
-# dependencies = ["tomli-w"]
 # [tool.ty.environment]
 # root = ["."]
-# python = "../.venv"
 # ///
 
 import json
 import os
-import shutil
-import sys
-import tomllib
 from collections.abc import Iterable
 from pathlib import Path
 
-import tomli_w
 from atomic_write import write_atomically
 from json_values import JsonObject
 
 HOME = Path.home()
 CLAUDE_SETTINGS = HOME / ".claude" / "settings.json"
-CODEX_DIR = HOME / ".codex"
 AUTO_COMPACT_WINDOW_TOKENS = 400_000
 REMOTE_SERVER_NAMES = ("claude-code-remote", "Claude_Code_Remote")
 REMOTE_SESSION_TOOLS = (
@@ -265,29 +258,8 @@ def configure_claude_settings() -> None:
         write_atomically(CLAUDE_SETTINGS, json.dumps(wanted, indent=2) + "\n")
 
 
-def configure_codex() -> None:
-    if shutil.which("codex") is None:
-        return
-    CODEX_DIR.mkdir(parents=True, exist_ok=True)
-    config_path = CODEX_DIR / "config.toml"
-    try:
-        config = tomllib.loads(config_path.read_text()) if config_path.exists() else {}
-    except tomllib.TOMLDecodeError as error:
-        print(
-            f"setup: leaving {config_path} alone, it does not parse: {error}",
-            file=sys.stderr,
-        )
-        return
-    wanted = dict(config)
-    wanted.setdefault("personality", "none")
-    wanted.setdefault("memories", {"use_memories": False, "generate_memories": False})
-    if wanted != config:
-        write_atomically(config_path, tomli_w.dumps(wanted))
-
-
 def main() -> None:
     configure_claude_settings()
-    configure_codex()
 
 
 if __name__ == "__main__":

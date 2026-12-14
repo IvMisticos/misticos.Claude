@@ -45,24 +45,6 @@ def uv_environment() -> tuple[str, dict[str, str]]:
         [uv, "cache", "dir"], capture_output=True, text=True, check=True, timeout=30
     ).stdout.strip()
     environment = {**without_session_variables(os.environ), "UV_CACHE_DIR": cache_dir}
-    probe = subprocess.run(
-        [
-            uv,
-            "run",
-            "--no-project",
-            "--with",
-            "tomli-w",
-            "python",
-            "-c",
-            "import tomli_w",
-        ],
-        env=environment,
-        capture_output=True,
-        check=False,
-        timeout=120,
-    )
-    if probe.returncode != 0:
-        pytest.skip("cannot fetch tomli-w")
     return uv, environment
 
 
