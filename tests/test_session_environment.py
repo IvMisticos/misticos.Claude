@@ -1,4 +1,5 @@
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -226,3 +227,30 @@ def test_mise_environment_reaches_the_shell(tmp_path: Path, shell: list[str]) ->
         check=True,
     )
     assert sourced.stdout == "present\n"
+
+
+def stale_line(version: str) -> str:
+    script = ROOT.parent / version / "hooks" / "session_environment.sh"
+    return shlex.join([".", str(script), "/old/shims", "/project", "/old/python"])
+
+
+def test_drops_lines_this_plugin_wrote_for_other_versions(tmp_path: Path) -> None:
+    environment = without_session_variables(os.environ)
+    env_file = tmp_path / "session.sh"
+    foreign = "export OTHER_PLUGIN=1"
+    lookalike = shlex.join(
+        [".", "/elsewhere/v1/hooks/session_environment.sh", "/s", "/p", "/py"]
+    )
+    env_file.write_text(
+        f"{stale_line('v1')}\n{foreign}\n{stale_line('v2')}\n{lookalike}\n"
+    )
+    for _ in range(2):
+        subprocess.run(
+            [sys.executable, SESSION_ENVIRONMENT],
+            env={**environment, "CLAUDE_ENV_FILE": str(env_file)},
+            check=True,
+        )
+    lines = env_file.read_text().splitlines()
+    assert lines[:2] == [foreign, lookalike]
+    assert len(lines) == 3
+    assert str(ROOT / "hooks" / "session_environment.sh") in lines[2]
