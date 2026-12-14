@@ -37,10 +37,8 @@ def is_resume(payload: JsonObject) -> bool:
     return payload.get("source") == "resume"
 
 
-def session_start_reminder(
-    rules: Rules, event: HookEvent, payload: JsonObject, part: int
-) -> str | None:
-    for_subagent = is_subagent(payload) or event == HookEvent.SUBAGENT_START
+def session_start_reminder(rules: Rules, payload: JsonObject, part: int) -> str | None:
+    for_subagent = is_subagent(payload)
     session_id = session_id_of(payload)
     sections = (
         rule_sections_for(payload.get("agent_type")) if for_subagent else ALL_SECTIONS
@@ -80,7 +78,7 @@ def reminder_for(event: HookEvent, payload: JsonObject, part: int) -> str | None
     rules = rules_at(RULES_PATH)
     if resumes_with_same_rules(rules, event, payload):
         return None
-    return session_start_reminder(rules, event, payload, part)
+    return session_start_reminder(rules, payload, part)
 
 
 def parsed_part(argv: Sequence[str]) -> int:
