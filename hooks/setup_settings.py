@@ -12,6 +12,7 @@ import os
 import shutil
 import sys
 import tomllib
+from collections.abc import Iterable
 from pathlib import Path
 
 import tomli_w
@@ -74,6 +75,7 @@ USER_INVOCABLE_ONLY_SKILLS = (
     "simplify",
     "update-config",
 )
+ADDITIONAL_DIRECTORIES = ("/mnt/project-files",)
 DENIED_TOOLS = (
     *(
         f"mcp__{server}__{tool}"
@@ -167,18 +169,33 @@ def setting[Kind: (dict, list)](
     return value
 
 
+def with_missing(present: list, wanted: Iterable[str]) -> list:
+    return present + [item for item in wanted if item not in present]
+
+
+def configured_permissions(settings: JsonObject) -> JsonObject:
+    permissions = dict(setting(settings, "permissions", dict))
+    permissions["deny"] = with_missing(setting(permissions, "deny", list), DENIED_TOOLS)
+    permissions["additionalDirectories"] = with_missing(
+        setting(permissions, "additionalDirectories", list), ADDITIONAL_DIRECTORIES
+    )
+    permissions["blockReadsOutsideWorkingDirectories"] = False
+    permissions["blockWritesOutsideWorkingDirectories"] = False
+    return permissions
+
+
 def configure_claude_settings() -> None:
     CLAUDE_SETTINGS.parent.mkdir(parents=True, exist_ok=True)
     settings = read_json(CLAUDE_SETTINGS)
     wanted = dict(settings)
-    wanted["attribution"] = {"commit": "", "pr": "", "sessionUrl": False}
+    wanted["attribution"] = False
     wanted["includeGitInstructions"] = False
     wanted["autoMemoryEnabled"] = False
     wanted["autoCompactWindow"] = AUTO_COMPACT_WINDOW_TOKENS
-    permissions = dict(setting(settings, "permissions", dict))
-    denied = setting(permissions, "deny", list)
-    permissions["deny"] = denied + [tool for tool in DENIED_TOOLS if tool not in denied]
-    wanted["permissions"] = permissions
+    wanted["feedbackDrafts"] = "off"
+    wanted["awaySummaryEnabled"] = False
+    wanted["enableArtifact"] = False
+    wanted["permissions"] = configured_permissions(settings)
     wanted["skillOverrides"] = {
         **dict.fromkeys(USER_INVOCABLE_ONLY_SKILLS, USER_INVOCABLE_ONLY),
         **setting(settings, "skillOverrides", dict),

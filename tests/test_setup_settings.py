@@ -135,6 +135,7 @@ def test_malformed_settings_fail_the_hook_once_and_stay_untouched(
     [
         {"permissions": ["Bash"]},
         {"permissions": {"deny": "Bash"}},
+        {"permissions": {"additionalDirectories": "/srv"}},
         {"skillOverrides": "x"},
         {"enabledPlugins": 1},
         {"extraKnownMarketplaces": []},
@@ -159,6 +160,7 @@ def test_malformed_claude_settings_stay_untouched(
     [
         {"permissions": None},
         {"permissions": {"deny": None}},
+        {"permissions": {"additionalDirectories": None}},
         {"skillOverrides": None},
         {"enabledPlugins": None},
         {"extraKnownMarketplaces": None},
@@ -174,6 +176,25 @@ def test_null_claude_settings_count_as_empty(
     setup_settings.configure_claude_settings()
     written = json.loads(settings_path.read_text())
     assert written["permissions"]["deny"] == list(setup_settings.DENIED_TOOLS)
+    assert written["permissions"]["additionalDirectories"] == list(
+        setup_settings.ADDITIONAL_DIRECTORIES
+    )
+
+
+def test_own_additional_directories_are_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings_path = tmp_path / "settings.json"
+    monkeypatch.setattr(setup_settings, "CLAUDE_SETTINGS", settings_path)
+    settings_path.write_text(
+        json.dumps({"permissions": {"additionalDirectories": ["/srv"]}})
+    )
+    setup_settings.configure_claude_settings()
+    written = json.loads(settings_path.read_text())
+    assert written["permissions"]["additionalDirectories"] == [
+        "/srv",
+        *setup_settings.ADDITIONAL_DIRECTORIES,
+    ]
 
 
 @pytest.mark.parametrize(
@@ -216,8 +237,16 @@ def test_fixed_settings_are_applied(
     configure_settings: ConfigureSettings, home: Path
 ) -> None:
     configure_settings()
+    assert written_setting(home, "attribution") is False
     assert written_setting(home, "includeGitInstructions") is False
     assert written_setting(home, "autoMemoryEnabled") is False
+    assert written_setting(home, "feedbackDrafts") == "off"
+    assert written_setting(home, "awaySummaryEnabled") is False
+    assert written_setting(home, "enableArtifact") is False
+    permissions = written_setting(home, "permissions")
+    assert isinstance(permissions, dict)
+    assert permissions["blockReadsOutsideWorkingDirectories"] is False
+    assert permissions["blockWritesOutsideWorkingDirectories"] is False
 
 
 def test_cloud_sessions_get_the_auto_mode_rules(
