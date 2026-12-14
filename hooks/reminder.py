@@ -19,7 +19,7 @@ from hook_io import (
 )
 from json_values import JsonObject
 from plugin_paths import PLUGIN_ROOT
-from rules_copy import SESSION_START_PREAMBLE, Rules, full_copy_messages, rules_at
+from rules_copy import Rules, full_copy_messages, rules_at
 from rules_receipts import has_received, note_received
 
 from agents import ALL_SECTIONS, rule_sections_for
@@ -44,9 +44,7 @@ def session_start_reminder(rules: Rules, payload: JsonObject, part: int) -> str 
     )
     if not sections:
         return None
-    messages = full_copy_messages(
-        rules, SESSION_START_PREAMBLE, ALL_SECTIONS - sections
-    )
+    messages = full_copy_messages(rules, ALL_SECTIONS - sections)
     if len(messages) > REMINDER_PARTS:
         print(
             f"reminder: rules need {len(messages)} parts, over {REMINDER_PARTS}",
