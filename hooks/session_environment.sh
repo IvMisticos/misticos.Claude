@@ -1,4 +1,3 @@
-[ -n "${1-}" ] || return 0
 command . "$1/lib/git_identity.sh" || return 0
 PATH=${PATH#"$1":}
 mise_shims="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/shims"
