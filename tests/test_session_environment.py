@@ -137,3 +137,33 @@ def test_shim_accepts_the_identity_the_session_environment_recorded(
         check=False,
     )
     assert committed.returncode == 0, committed.stderr
+
+
+def test_plugin_shims_stay_ahead_of_activated_mise_tools(tmp_path: Path) -> None:
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    fake_mise = fake_bin / "mise"
+    fake_mise.write_text(
+        "#!/bin/sh\necho 'export MISE_SHELL=bash; export PATH=/mise/tool:$PATH'\n"
+    )
+    fake_mise.chmod(0o755)
+    env_file = tmp_path / "session.sh"
+    environment = {
+        **without_session_variables(os.environ),
+        "HOME": str(tmp_path / "home"),
+        "PATH": f"{fake_bin}:/usr/bin:/bin",
+    }
+    subprocess.run(
+        [sys.executable, SESSION_ENVIRONMENT],
+        env={**environment, "CLAUDE_ENV_FILE": str(env_file)},
+        check=True,
+    )
+    sourced = subprocess.run(
+        ["bash", "-c", f'source {env_file}; echo "$MISE_SHELL:$PATH"'],
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    shims = ROOT / "shims"
+    assert sourced.stdout == f"bash:{shims}:/mise/tool:{fake_bin}:/usr/bin:/bin\n"
