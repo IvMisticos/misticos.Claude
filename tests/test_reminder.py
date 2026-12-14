@@ -210,32 +210,9 @@ def test_events_other_than_a_start_get_nothing(
     assert all_parts(home, payload, arguments) == [None] * REMINDER_PARTS
 
 
-@pytest.mark.parametrize(
-    ("config", "run", "harness", "events"),
-    [
-        (
-            "claude.json",
-            plugin_hook_command("reminder.py"),
-            "",
-            ("SessionStart", "SubagentStart"),
-        ),
-        (
-            "codex.json",
-            plugin_hook_command("reminder.py"),
-            " --harness codex",
-            ("SessionStart",),
-        ),
-        (
-            "cursor.json",
-            '"${CURSOR_PLUGIN_ROOT}/hooks/run.sh" reminder.py',
-            " --harness cursor",
-            ("sessionStart",),
-        ),
-    ],
-    ids=("claude", "codex", "cursor"),
-)
-def test_only_start_events_run_each_part_once(
-    config: str, run: str, harness: str, events: tuple[str, ...]
-) -> None:
-    expected = [f"{run} {part}{harness}" for part in range(1, REMINDER_PARTS + 1)]
-    assert hook_commands(config, "reminder.py") == dict.fromkeys(events, expected)
+def test_only_start_events_run_each_part_once() -> None:
+    run = plugin_hook_command("reminder.py")
+    expected = [f"{run} {part}" for part in range(1, REMINDER_PARTS + 1)]
+    assert hook_commands("reminder.py") == dict.fromkeys(
+        ("SessionStart", "SubagentStart"), expected
+    )
