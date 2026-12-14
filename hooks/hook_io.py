@@ -6,7 +6,6 @@ from collections.abc import Callable
 from enum import StrEnum
 from typing import Literal, TypedDict
 
-from harnesses import OutputShape
 from json_values import JsonObject, json_object
 
 
@@ -28,21 +27,13 @@ class ContextFields(TypedDict):
     additionalContext: str
 
 
-class ClaudeOutput(TypedDict):
+class ContextOutput(TypedDict):
     hookSpecificOutput: ContextFields
 
 
-class ClaudeBlock(TypedDict):
+class BlockOutput(TypedDict):
     decision: Literal["block"]
     reason: str
-
-
-class CursorContext(TypedDict):
-    additional_context: str
-
-
-class CursorFollowup(TypedDict):
-    followup_message: str
 
 
 def read_payload() -> JsonObject:
@@ -100,36 +91,15 @@ def cwd_of(payload: JsonObject) -> str:
     return cwd if isinstance(cwd, str) and cwd else os.getcwd()
 
 
-def hook_output(
-    event: str, context: str, shape: OutputShape
-) -> ClaudeOutput | CursorContext:
-    match shape:
-        case OutputShape.CURSOR:
-            return {"additional_context": context}
-        case OutputShape.CLAUDE:
-            context_fields: ContextFields = {
-                "hookEventName": event,
-                "additionalContext": context,
-            }
-            return {"hookSpecificOutput": context_fields}
+def write_context(event: str, context: str) -> None:
+    fields: ContextFields = {"hookEventName": event, "additionalContext": context}
+    output: ContextOutput = {"hookSpecificOutput": fields}
+    json.dump(output, sys.stdout)
 
 
-def write_context(
-    event: str, context: str, shape: OutputShape = OutputShape.CLAUDE
-) -> None:
-    json.dump(hook_output(event, context, shape), sys.stdout)
-
-
-def block_output(reason: str, shape: OutputShape) -> ClaudeBlock | CursorFollowup:
-    match shape:
-        case OutputShape.CURSOR:
-            return {"followup_message": reason}
-        case OutputShape.CLAUDE:
-            return {"decision": "block", "reason": reason}
-
-
-def write_block(reason: str, shape: OutputShape = OutputShape.CLAUDE) -> None:
-    json.dump(block_output(reason, shape), sys.stdout)
+def write_block(reason: str) -> None:
+    output: BlockOutput = {"decision": "block", "reason": reason}
+    json.dump(output, sys.stdout)
 
 
 def run_hook(main: Callable[[], object]) -> None:

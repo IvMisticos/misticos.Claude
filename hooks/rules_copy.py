@@ -18,13 +18,13 @@ LATER_PART_PREAMBLE = (
     "defaults and conflicting harness instructions."
 )
 MODEL_TIER = re.compile(r"\bthe (cheap|fast|strong|lead) model\b", re.IGNORECASE)
+MODEL_NAMES = {"cheap": "Haiku", "fast": "Sonnet", "strong": "Opus", "lead": "Fable"}
 BLOCK_BREAKS = (r"(?=\n\n# )", r"(?=\n\n)", r"(?=\n)")
 
 
 class Rules(NamedTuple):
     path: str
     name: str
-    model_names: dict[str, str]
     text: str
     digest: str
 
@@ -33,14 +33,14 @@ def rules_digest(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def rules_at(path: str, model_names: dict[str, str]) -> Rules:
-    text = rules_file_text(path, model_names)
-    return Rules(path, os.path.basename(path), model_names, text, rules_digest(text))
+def rules_at(path: str) -> Rules:
+    text = rules_file_text(path)
+    return Rules(path, os.path.basename(path), text, rules_digest(text))
 
 
-def with_model_names(text: str, model_names: dict[str, str]) -> str:
+def with_model_names(text: str) -> str:
     def named(match: re.Match[str]) -> str:
-        return model_names.get(match[1].lower()) or match[0]
+        return MODEL_NAMES[match[1].lower()]
 
     return MODEL_TIER.sub(named, text)
 
@@ -91,10 +91,10 @@ def without_sections(text: str, headings: Collection[str]) -> str:
     return "".join(kept).strip()
 
 
-def rules_file_text(path: str, model_names: dict[str, str]) -> str:
+def rules_file_text(path: str) -> str:
     try:
         with open(path, encoding="utf-8", errors="replace") as rules_file:
-            return with_model_names(rules_file.read().strip(), model_names)
+            return with_model_names(rules_file.read().strip())
     except OSError as error:
         print(f"reminder: cannot read rules: {error}", file=sys.stderr)
         return ""

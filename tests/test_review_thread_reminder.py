@@ -103,12 +103,12 @@ def stop(transcript: Path, **fields: JsonValue) -> JsonObject:
 
 
 def run_hook(
-    home: Path, path: str, payload: JsonObject, *arguments: str, remote: bool = False
+    home: Path, path: str, payload: JsonObject, remote: bool = False
 ) -> JsonValue:
     environment = {"HOME": str(home), "PATH": path}
     if remote:
         environment["CLAUDE_CODE_REMOTE"] = "true"
-    return run_json_hook(HOOK, payload, *arguments, env=environment)
+    return run_json_hook(HOOK, payload, env=environment)
 
 
 def blocked() -> JsonObject:
@@ -343,40 +343,6 @@ def test_remote_session_reads_review_threads_route(
     answer_remote(responses, ReviewThread("T1", [1, 5, 6]), state="closed")
     add_activity(transcript)
     assert run_hook(home, gh_path, stop(transcript), remote=True) is None
-
-
-def cursor_stop(transcript: Path, **fields: JsonValue) -> JsonObject:
-    return {
-        "hook_event_name": "stop",
-        "conversation_id": "c1",
-        "transcript_path": str(transcript),
-        **fields,
-    }
-
-
-def test_cursor_gets_a_follow_up_message(
-    home: Path, gh_path: str, responses: Path, transcript: Path
-) -> None:
-    answer_graphql(responses, ReviewThread("T1", [1]))
-    payload = cursor_stop(transcript, status="completed", loop_count=0)
-    output = run_hook(home, gh_path, payload, "--harness", "cursor")
-    assert output == {"followup_message": blocked()["reason"]}
-
-
-@pytest.mark.parametrize(
-    "fields",
-    [
-        {"loop_count": 1},
-        {"loop_count": 0, "status": "aborted"},
-        {"loop_count": 0, "status": "error"},
-    ],
-)
-def test_cursor_stays_silent_after_a_follow_up_abort_or_error(
-    home: Path, gh_path: str, responses: Path, transcript: Path, fields: JsonObject
-) -> None:
-    answer_graphql(responses, ReviewThread("T1", [1]))
-    payload = cursor_stop(transcript, **fields)
-    assert run_hook(home, gh_path, payload, "--harness", "cursor") is None
 
 
 def activity_in(transcript: Path) -> dict[PullRequest, int]:

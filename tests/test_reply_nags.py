@@ -1,4 +1,3 @@
-import json
 from collections.abc import Callable
 from pathlib import Path
 
@@ -9,10 +8,8 @@ from conftest import (
     run_json_hook,
     text_at,
 )
-from hook_io import HookEvent
 from json_values import JsonObject, JsonValue
 from reply_history import Prompt, Reply, transcript_history
-from reply_nags import NagState, nags_from_events
 
 ROOT = Path(__file__).resolve().parent.parent
 REPLY_NAGS = ROOT / "hooks" / "reply_nags.py"
@@ -24,8 +21,8 @@ WAKE_PROMPTS = [
 ]
 
 
-def run_hook(home: Path, payload: JsonObject, *arguments: str) -> JsonValue:
-    return run_json_hook(REPLY_NAGS, payload, *arguments, env=home_environment(home))
+def run_hook(home: Path, payload: JsonObject) -> JsonValue:
+    return run_json_hook(REPLY_NAGS, payload, env=home_environment(home))
 
 
 def claude_context(output: JsonValue) -> str | None:
@@ -313,73 +310,3 @@ def test_skips_subagents(home: Path, transcript: Transcript) -> None:
         "transcript_path": str(transcript.path),
     }
     assert run_hook(home, payload) is None
-
-
-def codex(home: Path, event: str, **fields: JsonValue) -> str | None:
-    payload: JsonObject = {"hook_event_name": event, "session_id": "s1", **fields}
-    return claude_context(run_hook(home, payload, "--harness", "codex"))
-
-
-def test_codex_nags_about_repeated_updates_on_the_next_prompt(home: Path) -> None:
-    codex(home, "UserPromptSubmit", prompt="go")
-    assert codex(home, "Stop", last_assistant_message=SHORT) is None
-    assert codex(home, "Stop", last_assistant_message=SHORT) is None
-    assert codex(home, "Stop", last_assistant_message=SHORT) is None
-    assert "3 messages in a row" in nag_text(
-        codex(home, "UserPromptSubmit", prompt="next")
-    )
-
-
-def test_codex_ignores_state_written_with_the_long_reply_nag(home: Path) -> None:
-    state = home / ".claude/hooks/data/misticos.Claude/reply-nags/s1"
-    old_state = {
-        "memory": {"seen_reply": "1", "window": "0", "window_replies": 1},
-        "log": {"next_id": 2, "history": [{"id": "0"}, {"id": "1", "prose_length": 5}]},
-        "pending_nags": {"long_reply": "old nag", "repeated_updates": ""},
-    }
-    state.parent.mkdir(parents=True)
-    state.write_text(json.dumps(old_state))
-    assert codex(home, "UserPromptSubmit", prompt="go") is None
-
-
-def cursor(home: Path, event: str, **fields: JsonValue) -> str | None:
-    payload: JsonObject = {"hook_event_name": event, "conversation_id": "c1", **fields}
-    output = run_hook(home, payload, "--harness", "cursor")
-    return text_at(output, "additional_context") if output else None
-
-
-def test_cursor_counts_the_answer_after_the_last_tool(home: Path) -> None:
-    cursor(home, "beforeSubmitPrompt", prompt="go")
-    cursor(home, "afterAgentResponse", text="Checking.")
-    assert cursor(home, "postToolUse") is None
-    cursor(home, "afterAgentResponse", text="Still checking.")
-    cursor(home, "afterAgentResponse", text="Done.")
-    cursor(home, "beforeSubmitPrompt", prompt="next")
-    assert "3 messages in a row" in nag_text(cursor(home, "postToolUse"))
-    assert cursor(home, "postToolUse") is None
-
-
-def test_cursor_keeps_only_nags_from_the_last_turn_without_tools(home: Path) -> None:
-    for _ in range(3):
-        cursor(home, "beforeSubmitPrompt", prompt="go")
-        for _ in range(3):
-            cursor(home, "afterAgentResponse", text=SHORT)
-    cursor(home, "beforeSubmitPrompt", prompt="next")
-    assert nag_text(cursor(home, "postToolUse")).count("messages in a row") == 1
-
-
-def test_cursor_nags_about_repeated_updates_after_a_tool(home: Path) -> None:
-    cursor(home, "beforeSubmitPrompt", prompt="go")
-    for _ in range(3):
-        cursor(home, "afterAgentResponse", text=SHORT)
-    assert "3 messages in a row" in nag_text(cursor(home, "postToolUse"))
-
-
-def test_cursor_state_stays_bounded_over_many_turns() -> None:
-    state = NagState()
-    for _ in range(25):
-        _, state = nags_from_events(
-            HookEvent.AFTER_AGENT_RESPONSE, {"text": SHORT}, state
-        )
-        _, state = nags_from_events(HookEvent.BEFORE_SUBMIT_PROMPT, {}, state)
-    assert len(state.log.history) <= 3

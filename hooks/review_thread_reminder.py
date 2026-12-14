@@ -9,7 +9,6 @@ import copy
 from collections.abc import Collection, Iterable, Mapping
 from typing import NamedTuple
 
-from harnesses import harness_parser
 from hook_io import (
     HookEvent,
     absolute_path_at,
@@ -204,10 +203,9 @@ def review_reminder(payload: JsonObject) -> str | None:
 
 
 def main() -> None:
-    options = harness_parser().parse_args()
     reason = review_reminder(read_payload())
     if reason:
-        write_block(reason, options.harness.output_shape)
+        write_block(reason)
 
 
 if __name__ == "__main__":

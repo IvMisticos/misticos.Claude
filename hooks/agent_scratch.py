@@ -11,7 +11,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-from harnesses import OutputShape
 from hook_io import (
     HookEvent,
     hook_event_of,
@@ -65,7 +64,7 @@ def offer_agent_folder(payload: JsonObject) -> None:
         return
     folder.mkdir(parents=True, exist_ok=True)
     note = SCRATCH_FOLDER_NOTE.format(folder=folder)
-    write_context("SubagentStart", note, OutputShape.CLAUDE)
+    write_context("SubagentStart", note)
 
 
 def delete_in_background(folder: Path) -> None:
@@ -96,7 +95,7 @@ def delete_agent_folder(payload: JsonObject) -> None:
 def finish_agent(payload: JsonObject) -> None:
     reason = review_reminder(payload)
     if reason:
-        write_block(reason, OutputShape.CLAUDE)
+        write_block(reason)
         return
     delete_agent_folder(payload)
 

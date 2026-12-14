@@ -21,25 +21,6 @@ class Window(NamedTuple):
     reply_count: int
 
 
-class EventLog(NamedTuple):
-    next_id: int = 0
-    history: tuple[Prompt | Reply, ...] = ()
-
-    def with_reply(self) -> "EventLog":
-        reply = Reply(str(self.next_id))
-        return EventLog(self.next_id + 1, (*self.history, reply))
-
-    def with_prompt(self) -> "EventLog":
-        prompt = Prompt(str(self.next_id))
-        return EventLog(self.next_id + 1, (*self.history, prompt))
-
-    def starting_at(self, prompt_id: str) -> "EventLog":
-        prompt = Prompt(prompt_id)
-        if prompt not in self.history:
-            return self
-        return copy.replace(self, history=self.history[self.history.index(prompt) :])
-
-
 def is_wake(message: JsonObject) -> bool:
     kind = dict_or_empty(message.get("origin")).get("kind")
     return isinstance(kind, str) and kind != "human"
