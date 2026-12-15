@@ -6,6 +6,8 @@ from conftest import (
     added_context,
     append_json_lines,
     home_environment,
+    hook_commands,
+    plugin_hook_command,
     run_json_hook,
 )
 from json_values import JsonObject, JsonValue
@@ -304,3 +306,11 @@ def test_skips_subagents(home: Path, transcript: Transcript) -> None:
         "transcript_path": str(transcript.path),
     }
     assert run_hook(home, payload) is None
+
+
+def test_only_prompt_and_tool_batch_events_run_the_hook() -> None:
+    run = plugin_hook_command("reply_nags.py")
+    assert hook_commands("reply_nags.py") == {
+        "UserPromptSubmit": [run],
+        "PostToolBatch": [run],
+    }

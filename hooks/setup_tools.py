@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from install_lock import install_lock
+from project import project_dir
 
 HOME = Path.home()
 CLOUD_SESSION_MARK = "CCR_AGENT_PROXY_ENABLED"
@@ -181,7 +182,7 @@ def register_plugin_tools() -> list[str]:
 def project_uses(tool: PluginTool) -> bool:
     return any(
         has_any_file(directory, tool.lazy_unless_project_has)
-        for directory in directories_under(project_dir())
+        for directory in directories_under(Path(project_dir()))
     )
 
 
@@ -257,10 +258,6 @@ def set_up_git_lfs() -> list[str]:
     return []
 
 
-def project_dir() -> Path:
-    return Path(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
-
-
 def has_any_file(directory: Path, patterns: tuple[str, ...]) -> bool:
     return any(next(directory.glob(pattern), None) is not None for pattern in patterns)
 
@@ -318,7 +315,7 @@ def install_cloud_tools() -> None:
         failed += install_plugin_tools()
         link_installed_plugin_binaries()
     failed += set_up_git_lfs()
-    failed += install_mise_tools_of_projects(project_dir())
+    failed += install_mise_tools_of_projects(Path(project_dir()))
     exit_if_any_failed(failed)
 
 

@@ -19,14 +19,13 @@ from hook_io import (
 )
 from json_values import JsonObject
 from plugin_paths import PLUGIN_ROOT
-from rules_copy import SESSION_START_PREAMBLE, Rules, full_copy_messages, rules_at
+from rules_copy import Rules, full_copy_messages, rules_at
 from rules_receipts import has_received, note_received
 
 from agents import ALL_SECTIONS, rule_sections_for
 
 RULES_PATH = str(PLUGIN_ROOT / "INSTRUCTIONS.md")
 REMINDER_PARTS = 4
-START_EVENTS = frozenset({HookEvent.SESSION_START, HookEvent.SUBAGENT_START})
 
 
 def message_for_part(part: int, messages: Sequence[str]) -> str | None:
@@ -45,9 +44,7 @@ def session_start_reminder(rules: Rules, payload: JsonObject, part: int) -> str 
     )
     if not sections:
         return None
-    messages = full_copy_messages(
-        rules, SESSION_START_PREAMBLE, ALL_SECTIONS - sections
-    )
+    messages = full_copy_messages(rules, ALL_SECTIONS - sections)
     if len(messages) > REMINDER_PARTS:
         print(
             f"reminder: rules need {len(messages)} parts, over {REMINDER_PARTS}",
@@ -73,8 +70,6 @@ def resumes_with_same_rules(
 
 
 def reminder_for(event: HookEvent, payload: JsonObject, part: int) -> str | None:
-    if event not in START_EVENTS:
-        return None
     rules = rules_at(RULES_PATH)
     if resumes_with_same_rules(rules, event, payload):
         return None

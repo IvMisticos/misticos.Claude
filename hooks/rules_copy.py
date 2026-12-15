@@ -23,7 +23,6 @@ BLOCK_BREAKS = (r"(?=\n\n# )", r"(?=\n\n)", r"(?=\n)")
 
 
 class Rules(NamedTuple):
-    path: str
     name: str
     text: str
     digest: str
@@ -35,7 +34,7 @@ def rules_digest(text: str) -> str:
 
 def rules_at(path: str) -> Rules:
     text = rules_file_text(path)
-    return Rules(path, os.path.basename(path), text, rules_digest(text))
+    return Rules(os.path.basename(path), text, rules_digest(text))
 
 
 def with_model_names(text: str) -> str:
@@ -45,12 +44,14 @@ def with_model_names(text: str) -> str:
     return MODEL_TIER.sub(named, text)
 
 
-def preamble_for(number: int, total: int, name: str, first_preamble: str) -> str:
+def preamble_for(number: int, total: int, name: str) -> str:
     if number > 1:
         return LATER_PART_PREAMBLE.format(name=name, number=number, total=total)
     if total > 1:
-        return first_preamble.format(name=name) + SPLIT_NOTICE.format(total=total)
-    return first_preamble.format(name=name)
+        return SESSION_START_PREAMBLE.format(name=name) + SPLIT_NOTICE.format(
+            total=total
+        )
+    return SESSION_START_PREAMBLE.format(name=name)
 
 
 def packed_parts(blocks: Iterable[str], budget: int) -> list[str]:
@@ -71,12 +72,10 @@ def parts_within_budget(text: str, budget: int) -> list[str]:
     return [text[at : at + budget] for at in range(0, len(text), budget)]
 
 
-def part_messages(
-    text: str, budget: int, name: str, first_preamble: str
-) -> tuple[str, ...]:
+def part_messages(text: str, budget: int, name: str) -> tuple[str, ...]:
     parts = parts_within_budget(text, budget)
     return tuple(
-        f"{preamble_for(number, len(parts), name, first_preamble)}\n\n{part}"
+        f"{preamble_for(number, len(parts), name)}\n\n{part}"
         for number, part in enumerate(parts, start=1)
     )
 
@@ -101,14 +100,14 @@ def rules_file_text(path: str) -> str:
 
 
 def full_copy_messages(
-    rules: Rules, first_preamble: str, skipped_sections: Collection[str] = frozenset()
+    rules: Rules, skipped_sections: Collection[str] = frozenset()
 ) -> tuple[str, ...]:
     text = without_sections(rules.text, skipped_sections)
     if not text:
         return ()
     budget = MAX_INJECTED_CHARS
     while True:
-        messages = part_messages(text, budget, rules.name, first_preamble)
+        messages = part_messages(text, budget, rules.name)
         overflow = max(len(message) for message in messages) - MAX_INJECTED_CHARS
         if overflow <= 0:
             return messages
