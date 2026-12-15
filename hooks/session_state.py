@@ -5,7 +5,6 @@ import os
 import re
 import sys
 import time
-import types
 import typing
 from collections.abc import Callable, Generator
 from enum import Enum
@@ -98,19 +97,8 @@ def stored_form(value: object) -> object:
     return value
 
 
-def parsed_union_member(members: tuple[object, ...], stored: JsonValue) -> object:
-    for member in members:
-        with contextlib.suppress(ValueError):
-            return parsed_field(member, stored)
-    raise ValueError(f"stored {stored!r} is none of {members}")
-
-
 def parsed_field(field_type: object, stored: JsonValue) -> object:
     match typing.get_origin(field_type), typing.get_args(field_type):
-        case (types.UnionType, members):
-            return parsed_union_member(members, stored)
-        case (typing.Literal, values) if stored in values:
-            return stored
         case (builtins.dict, (key_type, value_type)) if isinstance(stored, dict):
             return {
                 parsed_field(key_type, key): parsed_field(value_type, value)
@@ -124,8 +112,6 @@ def parsed_field(field_type: object, stored: JsonValue) -> object:
             field_type, Enum
         ):
             return field_type(stored)
-        case (None, ()) if is_record_type(field_type) and isinstance(stored, dict):
-            return record_from_fields(field_type, stored)
         case (None, ()) if type(stored) is field_type:
             return stored
     raise ValueError(f"stored {stored!r} is not a {field_type}")

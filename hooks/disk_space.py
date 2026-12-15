@@ -13,11 +13,10 @@ from pathlib import Path
 
 from cleanup_policy import Cleanup, clean_up_low_disks
 from disks import BYTES_PER_MIB, Disk, disks
-from harnesses import harness_parser
 from hook_io import (
     agent_session_key,
     cwd_of,
-    event_name_of,
+    hook_event_of,
     read_payload,
     run_hook,
     scratchpad_of,
@@ -91,15 +90,15 @@ def disk_note(cleanup: Cleanup | None, low_disks: list[Disk]) -> str | None:
 
 
 def main() -> None:
-    options = harness_parser().parse_args()
     payload = read_payload()
     paths = watched_paths(payload)
     cleanup = clean_up_low_disks(paths)
     agent_key = agent_session_key(payload)
     low_disks = disks_to_note(agent_key, disks(paths)) if agent_key else []
     note = disk_note(cleanup, low_disks)
-    if note:
-        write_context(event_name_of(payload), note, options.harness.output_shape)
+    event = hook_event_of(payload)
+    if note and event:
+        write_context(event, note)
 
 
 if __name__ == "__main__":

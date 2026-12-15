@@ -19,6 +19,5 @@ include = ["hooks", "tests"]
 dev = [
     "pytest",
     "ruff>=0.17.0",
-    "tomli-w",
     "ty>=0.0.86",
 ]

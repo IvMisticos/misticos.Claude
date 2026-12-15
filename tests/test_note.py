@@ -9,7 +9,7 @@ NOTE = Path(__file__).resolve().parent.parent / "hooks" / "note.py"
 def call_note(
     home: Path, name: str, session_id: str, agent_id: str | None = None
 ) -> JsonValue:
-    payload = {"hook_event_name": "PostToolUse", "session_id": session_id}
+    payload = {"hook_event_name": "SessionStart", "session_id": session_id}
     if agent_id:
         payload["agent_id"] = agent_id
     return run_json_hook(NOTE, payload, name, env=home_environment(home))

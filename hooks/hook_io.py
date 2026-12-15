@@ -4,62 +4,33 @@ import sys
 import traceback
 from collections.abc import Callable
 from enum import StrEnum
-from typing import Literal, Required, TypedDict
+from typing import Literal, TypedDict
 
-from harnesses import OutputShape
 from json_values import JsonObject, json_object
 
 
 class HookEvent(StrEnum):
-    SESSION_START = "sessionstart"
-    USER_PROMPT_SUBMIT = "userpromptsubmit"
-    BEFORE_SUBMIT_PROMPT = "beforesubmitprompt"
-    POST_TOOL_USE = "posttooluse"
-    POST_TOOL_BATCH = "posttoolbatch"
-    AFTER_AGENT_RESPONSE = "afteragentresponse"
-    SUBAGENT_START = "subagentstart"
-    SUBAGENT_STOP = "subagentstop"
-    STOP = "stop"
-    SESSION_END = "sessionend"
-
-
-class PreToolUseDecision(TypedDict):
-    permissionDecision: Literal["allow"]
-    updatedInput: JsonObject
-
-
-class PreToolUseFields(PreToolUseDecision, total=False):
-    hookEventName: Required[Literal["PreToolUse"]]
+    SESSION_START = "SessionStart"
+    USER_PROMPT_SUBMIT = "UserPromptSubmit"
+    POST_TOOL_BATCH = "PostToolBatch"
+    SUBAGENT_START = "SubagentStart"
+    SUBAGENT_STOP = "SubagentStop"
+    STOP = "Stop"
+    SESSION_END = "SessionEnd"
 
 
 class ContextFields(TypedDict):
-    hookEventName: str
+    hookEventName: HookEvent
     additionalContext: str
 
 
-class ClaudeOutput(TypedDict):
-    hookSpecificOutput: PreToolUseFields | ContextFields
+class ContextOutput(TypedDict):
+    hookSpecificOutput: ContextFields
 
 
-class ClaudeBlock(TypedDict):
+class BlockOutput(TypedDict):
     decision: Literal["block"]
     reason: str
-
-
-class CursorContext(TypedDict):
-    additional_context: str
-
-
-class CursorFollowup(TypedDict):
-    followup_message: str
-
-
-class CursorToolPermission(TypedDict, total=False):
-    permission: Required[Literal["allow"]]
-    updated_input: JsonObject
-
-
-type PreToolUseDecider = Callable[[JsonObject], PreToolUseDecision | None]
 
 
 def read_payload() -> JsonObject:
@@ -81,21 +52,16 @@ def transcript_path_of(payload: JsonObject) -> str | None:
     return absolute_path_at(payload, "transcript_path")
 
 
-def event_name_of(payload: JsonObject) -> str:
-    event = payload.get("hook_event_name")
-    return event if isinstance(event, str) else ""
-
-
 def hook_event_of(payload: JsonObject) -> HookEvent | None:
     try:
-        return HookEvent(event_name_of(payload).lower())
+        return HookEvent(payload.get("hook_event_name"))
     except ValueError:
         return None
 
 
 def session_id_of(payload: JsonObject) -> str | None:
-    session_id = payload.get("session_id") or payload.get("conversation_id")
-    return session_id if isinstance(session_id, str) else None
+    session_id = payload.get("session_id")
+    return session_id if isinstance(session_id, str) and session_id else None
 
 
 def agent_session_key(payload: JsonObject) -> str | None:
@@ -109,7 +75,7 @@ def agent_session_key(payload: JsonObject) -> str | None:
 
 
 def is_subagent(payload: JsonObject) -> bool:
-    return bool(payload.get("agent_id") or payload.get("subagent_id"))
+    return bool(payload.get("agent_id"))
 
 
 def cwd_of(payload: JsonObject) -> str:
@@ -117,82 +83,15 @@ def cwd_of(payload: JsonObject) -> str:
     return cwd if isinstance(cwd, str) and cwd else os.getcwd()
 
 
-def allowed_with(updated_input: JsonObject) -> PreToolUseDecision:
-    return {"permissionDecision": "allow", "updatedInput": updated_input}
+def write_context(event: HookEvent, context: str) -> None:
+    fields: ContextFields = {"hookEventName": event, "additionalContext": context}
+    output: ContextOutput = {"hookSpecificOutput": fields}
+    json.dump(output, sys.stdout)
 
 
-def hook_output(
-    event: str, context: str, shape: OutputShape
-) -> ClaudeOutput | CursorContext:
-    match shape:
-        case OutputShape.CURSOR:
-            return {"additional_context": context}
-        case OutputShape.CLAUDE:
-            context_fields: ContextFields = {
-                "hookEventName": event,
-                "additionalContext": context,
-            }
-            return {"hookSpecificOutput": context_fields}
-
-
-def write_context(
-    event: str, context: str, shape: OutputShape = OutputShape.CLAUDE
-) -> None:
-    json.dump(hook_output(event, context, shape), sys.stdout)
-
-
-def block_output(reason: str, shape: OutputShape) -> ClaudeBlock | CursorFollowup:
-    match shape:
-        case OutputShape.CURSOR:
-            return {"followup_message": reason}
-        case OutputShape.CLAUDE:
-            return {"decision": "block", "reason": reason}
-
-
-def write_block(reason: str, shape: OutputShape = OutputShape.CLAUDE) -> None:
-    json.dump(block_output(reason, shape), sys.stdout)
-
-
-def claude_pre_tool_use(decision: PreToolUseDecision) -> ClaudeOutput:
-    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", **decision}}
-
-
-def cursor_tool_permission(decision: PreToolUseDecision) -> CursorToolPermission:
-    return {"permission": "allow", "updated_input": decision["updatedInput"]}
-
-
-def pre_tool_use_output(
-    decision: PreToolUseDecision | None, shape: OutputShape
-) -> ClaudeOutput | CursorToolPermission | None:
-    match shape:
-        case OutputShape.CURSOR:
-            if not decision:
-                return {"permission": "allow"}
-            return cursor_tool_permission(decision)
-        case OutputShape.CLAUDE:
-            return claude_pre_tool_use(decision) if decision else None
-
-
-def write_pre_tool_use_decision(
-    decision: PreToolUseDecision | None, shape: OutputShape
-) -> None:
-    output = pre_tool_use_output(decision, shape)
-    if output:
-        json.dump(output, sys.stdout)
-
-
-def payload_decision(decide: PreToolUseDecider) -> PreToolUseDecision | None:
-    try:
-        return decide(read_payload())
-    except Exception:  # noqa: BLE001
-        traceback.print_exc()
-        return None
-
-
-def run_pre_tool_use(
-    decide: PreToolUseDecider, shape: OutputShape = OutputShape.CLAUDE
-) -> None:
-    run_hook(lambda: write_pre_tool_use_decision(payload_decision(decide), shape))
+def write_block(reason: str) -> None:
+    output: BlockOutput = {"decision": "block", "reason": reason}
+    json.dump(output, sys.stdout)
 
 
 def run_hook(main: Callable[[], object]) -> None:

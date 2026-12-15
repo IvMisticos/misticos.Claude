@@ -103,12 +103,12 @@ def stop(transcript: Path, **fields: JsonValue) -> JsonObject:
 
 
 def run_hook(
-    home: Path, path: str, payload: JsonObject, *arguments: str, remote: bool = False
+    home: Path, path: str, payload: JsonObject, remote: bool = False
 ) -> JsonValue:
     environment = {"HOME": str(home), "PATH": path}
     if remote:
         environment["CLAUDE_CODE_REMOTE"] = "true"
-    return run_json_hook(HOOK, payload, *arguments, env=environment)
+    return run_json_hook(HOOK, payload, env=environment)
 
 
 def blocked() -> JsonObject:
@@ -345,40 +345,6 @@ def test_remote_session_reads_review_threads_route(
     assert run_hook(home, gh_path, stop(transcript), remote=True) is None
 
 
-def cursor_stop(transcript: Path, **fields: JsonValue) -> JsonObject:
-    return {
-        "hook_event_name": "stop",
-        "conversation_id": "c1",
-        "transcript_path": str(transcript),
-        **fields,
-    }
-
-
-def test_cursor_gets_a_follow_up_message(
-    home: Path, gh_path: str, responses: Path, transcript: Path
-) -> None:
-    answer_graphql(responses, ReviewThread("T1", [1]))
-    payload = cursor_stop(transcript, status="completed", loop_count=0)
-    output = run_hook(home, gh_path, payload, "--harness", "cursor")
-    assert output == {"followup_message": blocked()["reason"]}
-
-
-@pytest.mark.parametrize(
-    "fields",
-    [
-        {"loop_count": 1},
-        {"loop_count": 0, "status": "aborted"},
-        {"loop_count": 0, "status": "error"},
-    ],
-)
-def test_cursor_stays_silent_after_a_follow_up_abort_or_error(
-    home: Path, gh_path: str, responses: Path, transcript: Path, fields: JsonObject
-) -> None:
-    answer_graphql(responses, ReviewThread("T1", [1]))
-    payload = cursor_stop(transcript, **fields)
-    assert run_hook(home, gh_path, payload, "--harness", "cursor") is None
-
-
 def activity_in(transcript: Path) -> dict[PullRequest, int]:
     return last_activity_by_pull_request(
         positioned_entries(transcript_part_from(transcript, 0))
@@ -414,23 +380,6 @@ def test_finds_pull_requests_the_session_worked_on(tmp_path: Path) -> None:
         "name": "ReadNotifications",
     }
     notified = 'Notification 1 <event>{"pr":"acme/gadgets#11"}</event>'
-    codex_call: JsonObject = {
-        "type": "function_call",
-        "name": "mcp__github__pull_request_read",
-        "call_id": "x1",
-        "arguments": json.dumps({"owner": "acme", "repo": "tools", "pullNumber": 4}),
-    }
-    codex_create: JsonObject = {
-        "type": "function_call",
-        "call_id": "call_1",
-        "name": "shell",
-        "arguments": json.dumps({"command": ["bash", "-lc", "gh pr new --fill"]}),
-    }
-    codex_created: JsonObject = {
-        "type": "function_call_output",
-        "call_id": "call_1",
-        "output": "https://github.com/acme/apps/pull/8\n",
-    }
     transcript = tmp_path / "transcript.jsonl"
     write_json_lines(
         transcript,
@@ -440,14 +389,11 @@ def test_finds_pull_requests_the_session_worked_on(tmp_path: Path) -> None:
         {"type": "user", "message": {"content": wake}},
         assistant_call(notifications),
         tool_result("n1", notified),
-        {"type": "response_item", "payload": codex_call},
         assistant_call(bash_call("gh pr view https://github.com/acme/cli/pull/5 -c")),
         assistant_call(bash_call("cd x && gh api repos/acme/api/pulls/6/comments")),
         assistant_call(bash_call("gh pr -R acme/docs view 12 | head")),
         assistant_call(bash_call("gh pr --repo=acme/web create --fill", "b1")),
         tool_result("b1", "https://github.com/acme/web/pull/10\n"),
-        {"type": "response_item", "payload": codex_create},
-        {"type": "response_item", "payload": codex_created},
         tool_use(PULL_REQUEST),
     )
     assert list(activity_in(transcript)) == [
@@ -455,12 +401,10 @@ def test_finds_pull_requests_the_session_worked_on(tmp_path: Path) -> None:
         PullRequest("acme", "widgets", 9),
         PullRequest("acme", "gadgets", 3),
         PullRequest("acme", "gadgets", 11),
-        PullRequest("acme", "tools", 4),
         PullRequest("acme", "cli", 5),
         PullRequest("acme", "api", 6),
         PullRequest("acme", "docs", 12),
         PullRequest("acme", "web", 10),
-        PullRequest("acme", "apps", 8),
     ]
 
 
@@ -509,28 +453,6 @@ def test_ignores_pull_requests_the_session_only_mentioned(tmp_path: Path) -> Non
         assistant_call({"type": "text", "text": link}),
     )
     assert activity_in(transcript) == {}
-
-
-def test_codex_create_result_matches_by_call_id(tmp_path: Path) -> None:
-    create: JsonObject = {
-        "type": "function_call",
-        "id": "fc_1",
-        "call_id": "call_1",
-        "name": "mcp__github__create_pull_request",
-        "arguments": json.dumps({"owner": "acme", "repo": "apps"}),
-    }
-    created: JsonObject = {
-        "type": "function_call_output",
-        "call_id": "call_1",
-        "output": json.dumps({"url": "https://github.com/acme/apps/pull/8"}),
-    }
-    transcript = tmp_path / "transcript.jsonl"
-    write_json_lines(
-        transcript,
-        {"type": "response_item", "payload": create},
-        {"type": "response_item", "payload": created},
-    )
-    assert list(activity_in(transcript)) == [PullRequest("acme", "apps", 8)]
 
 
 def test_create_call_without_id_reads_no_other_entries(tmp_path: Path) -> None:

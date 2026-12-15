@@ -10,10 +10,8 @@ import uuid
 from collections.abc import Sequence
 from typing import NamedTuple
 
-from harnesses import ReplyHistory, harness_parser
 from hook_io import (
     HookEvent,
-    event_name_of,
     hook_event_of,
     is_subagent,
     read_payload,
@@ -25,7 +23,6 @@ from hook_io import (
 from json_values import JsonObject, JsonValue
 from plugin_paths import DATA_ROOT
 from reply_history import (
-    EventLog,
     Prompt,
     Reply,
     Window,
@@ -42,21 +39,12 @@ REPEATED_UPDATES = (
     "Send no progress updates unless the user asked for them or something needs "
     "their decision."
 )
-REPLY_TEXT_FIELD_BY_EVENT = {
-    HookEvent.STOP: "last_assistant_message",
-    HookEvent.AFTER_AGENT_RESPONSE: "text",
-}
-PROMPT_EVENTS = frozenset(
-    {HookEvent.USER_PROMPT_SUBMIT, HookEvent.BEFORE_SUBMIT_PROMPT}
-)
 WAKE_PROMPT_STARTS = (
     "<task-notification>",
     "<agent-message",
     "Another Claude session sent a message",
 )
-NAG_EVENTS = frozenset(
-    {HookEvent.USER_PROMPT_SUBMIT, HookEvent.POST_TOOL_BATCH, HookEvent.POST_TOOL_USE}
-)
+NAG_EVENTS = frozenset({HookEvent.USER_PROMPT_SUBMIT, HookEvent.POST_TOOL_BATCH})
 
 
 class NagMemory(NamedTuple):
@@ -65,12 +53,6 @@ class NagMemory(NamedTuple):
     window_replies: int = 0
     nagged_at: int = 0
     submitted_prompt: str = ""
-
-
-class NagState(NamedTuple):
-    memory: NagMemory = NagMemory()
-    log: EventLog = EventLog()
-    pending_nag: str = ""
 
 
 def unseen_replies(replies: list[Reply], seen_reply: str) -> list[Reply]:
@@ -115,16 +97,17 @@ def due_nags(
 
 
 def nags_from_transcript(
-    event: HookEvent, payload: JsonObject, state: NagState
-) -> tuple[list[str], NagState]:
+    event: HookEvent, payload: JsonObject, memory: NagMemory
+) -> tuple[list[str], NagMemory]:
     if event not in NAG_EVENTS:
-        return [], state
+        return [], memory
     transcript_path = transcript_path_of(payload)
     history = transcript_history(transcript_path) if transcript_path else []
-    nag, memory = due_nags(history, state.memory)
-    if event in PROMPT_EVENTS and not is_wake_prompt(payload.get("prompt")):
+    nag, memory = due_nags(history, memory)
+    prompt = payload.get("prompt")
+    if event == HookEvent.USER_PROMPT_SUBMIT and not is_wake_prompt(prompt):
         memory = copy.replace(memory, submitted_prompt=submitted_prompt_id(payload))
-    return [nag] if nag else [], copy.replace(state, memory=memory)
+    return [nag] if nag else [], memory
 
 
 def submitted_prompt_id(payload: JsonObject) -> str:
@@ -138,44 +121,18 @@ def is_wake_prompt(prompt: JsonValue) -> bool:
     return isinstance(prompt, str) and prompt.lstrip().startswith(WAKE_PROMPT_STARTS)
 
 
-def nags_from_events(
-    event: HookEvent, payload: JsonObject, state: NagState
-) -> tuple[list[str], NagState]:
-    log = state.log
-    reply_field = REPLY_TEXT_FIELD_BY_EVENT.get(event)
-    reply_text = payload.get(reply_field) if reply_field else None
-    if isinstance(reply_text, str) and reply_text.strip():
-        log = log.with_reply()
-    if event not in NAG_EVENTS | PROMPT_EVENTS:
-        return [], copy.replace(state, log=log)
-    due, memory = due_nags(log.history, state.memory)
-    log = log.starting_at(memory.window)
-    if event in PROMPT_EVENTS:
-        log = log.with_prompt()
-    if event in NAG_EVENTS:
-        nag = due or state.pending_nag
-        return [nag] if nag else [], NagState(memory, log)
-    return [], NagState(memory, log, due or state.pending_nag)
-
-
 def main() -> None:
-    options = harness_parser().parse_args()
     payload = read_payload()
     event = hook_event_of(payload)
     session_id = session_id_of(payload)
     if not (event and session_id) or is_subagent(payload):
         return
-    nags_for = (
-        nags_from_transcript
-        if options.harness.reply_history == ReplyHistory.TRANSCRIPT
-        else nags_from_events
-    )
     with locked_session_file(STATE_DIR, session_id) as state_file:
-        nags, state = nags_for(event, payload, read_record(state_file, NagState()))
-        write_record(state_file, state)
+        memory = read_record(state_file, NagMemory())
+        nags, memory = nags_from_transcript(event, payload, memory)
+        write_record(state_file, memory)
     if nags:
-        event_name = event_name_of(payload)
-        write_context(event_name, " ".join(nags), options.harness.output_shape)
+        write_context(event, " ".join(nags))
 
 
 if __name__ == "__main__":

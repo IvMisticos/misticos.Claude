@@ -4,7 +4,7 @@ from enum import Enum, auto
 from typing import NamedTuple
 
 from gh_commands import GhPrCall, gh_api_words, gh_argument_lists, gh_pr_call
-from json_values import JsonObject, JsonValue, dict_or_empty, json_object
+from json_values import JsonObject, JsonValue, dict_or_empty
 
 NAME = r"[\w.-]+"
 LINK_END = r"(?!\w)"
@@ -19,14 +19,8 @@ PULL_REQUEST_TARGETS = (
     ),
 )
 REPO = re.compile(rf"({NAME})/({NAME})")
-CALL_TYPES = frozenset(
-    {"tool_use", "function_call", "custom_tool_call", "local_shell_call"}
-)
-CALL_ID_FIELD_BY_RESULT_TYPE = {
-    "tool_result": "tool_use_id",
-    "function_call_output": "call_id",
-}
-ARGUMENT_FIELDS = ("input", "arguments", "action")
+TOOL_USE = "tool_use"
+TOOL_RESULT = "tool_result"
 TARGET_FIELDS = ("url", "path")
 GITHUB_TOOL_MARKER = "github"
 CREATE_TOOL_SUFFIX = "create_pull_request"
@@ -88,7 +82,7 @@ def block_type(block: JsonObject) -> str:
 
 
 def call_id(call: JsonObject) -> str | None:
-    found = call.get("call_id") or call.get("id")
+    found = call.get("id")
     return found if isinstance(found, str) else None
 
 
@@ -98,17 +92,12 @@ def call_name(call: JsonObject) -> str:
 
 
 def call_arguments(call: JsonObject) -> JsonObject:
-    for field in ARGUMENT_FIELDS:
-        value = call.get(field)
-        arguments = json_object(value) if isinstance(value, str) else value
-        if isinstance(arguments, dict):
-            return arguments
-    return {}
+    return dict_or_empty(call.get("input"))
 
 
 def gh_calls(call: JsonObject) -> list[list[str]]:
-    arguments = call_arguments(call)
-    return gh_argument_lists(arguments.get("command") or arguments.get("cmd"))
+    command = call_arguments(call).get("command")
+    return gh_argument_lists(command) if isinstance(command, str) else []
 
 
 def pull_request_of_gh_pr_call(pr_call: GhPrCall | None) -> PullRequest | None:
@@ -159,8 +148,9 @@ def result_use(call: JsonObject) -> ResultUse | None:
 
 
 def answered_call_id(block: JsonObject) -> str | None:
-    field = CALL_ID_FIELD_BY_RESULT_TYPE.get(block_type(block))
-    answered = block.get(field) if field else None
+    if block_type(block) != TOOL_RESULT:
+        return None
+    answered = block.get("tool_use_id")
     return answered if isinstance(answered, str) else None
 
 
@@ -186,10 +176,20 @@ def pull_requests_in_result(
             return []
 
 
+def message_content(entry: JsonObject) -> JsonValue:
+    return dict_or_empty(entry.get("message")).get("content")
+
+
+def content_blocks(entry: JsonObject) -> Iterator[JsonObject]:
+    content = message_content(entry)
+    if isinstance(content, list):
+        yield from (block for block in content if isinstance(block, dict))
+
+
 def user_texts(entry: JsonObject) -> Iterator[str]:
     if block_type(entry) != USER:
         return
-    content = dict_or_empty(entry.get("message")).get("content")
+    content = message_content(entry)
     blocks = content if isinstance(content, list) else [content]
     for block in blocks:
         if isinstance(block, str):
@@ -202,9 +202,8 @@ def pull_requests_in_entry(
     entry: JsonObject, result_uses: dict[str, ResultUse]
 ) -> Iterator[PullRequest]:
     yield from pull_request_events_in(user_texts(entry))
-    blocks = (item for item in nested_values(entry) if isinstance(item, dict))
-    for block in blocks:
-        if block_type(block) not in CALL_TYPES:
+    for block in content_blocks(entry):
+        if block_type(block) != TOOL_USE:
             answered = answered_call_id(block)
             use = result_uses.get(answered) if answered else None
             yield from pull_requests_in_result(block, use)

@@ -187,13 +187,19 @@ def text_at(value: JsonValue, *keys: str) -> str:
     return text
 
 
-def hook_commands(config: str, script: str) -> dict[str, list[str]]:
-    hooks = json.loads((ROOT / "hooks" / config).read_text())["hooks"]
+def added_context(output: JsonValue) -> str | None:
+    if output is None:
+        return None
+    return text_at(output, "hookSpecificOutput", "additionalContext")
+
+
+def hook_commands(script: str) -> dict[str, list[str]]:
+    hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text())["hooks"]
     commands = {
         event: [
             hook["command"]
             for entry in entries
-            for hook in entry.get("hooks", [entry])
+            for hook in entry["hooks"]
             if script in hook["command"].split()
         ]
         for event, entries in hooks.items()

@@ -1,15 +1,13 @@
 import json
-from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 from conftest import (
+    added_context,
     home_environment,
     hook_commands,
-    json_at,
     plugin_hook_command,
     run_json_hook,
-    text_at,
 )
 from json_values import JsonObject, JsonValue
 from reminder import REMINDER_PARTS
@@ -20,37 +18,15 @@ from agents import AGENTS, Agent
 ROOT = Path(__file__).resolve().parent.parent
 REMINDER = ROOT / "hooks" / "reminder.py"
 RULES = ROOT / "INSTRUCTIONS.md"
-CLAUDE_ARGUMENTS = ["--harness", "claude"]
-CURSOR_ARGUMENTS = ["--harness", "cursor"]
-CODEX_ARGUMENTS = ["--harness", "codex"]
 
 
-def reminder(
-    home: Path,
-    part: int,
-    payload: JsonObject,
-    arguments: Sequence[str] = CLAUDE_ARGUMENTS,
-) -> JsonValue:
-    return run_json_hook(
-        REMINDER, payload, str(part), *arguments, env=home_environment(home)
-    )
+def reminder(home: Path, part: int, payload: JsonObject) -> JsonValue:
+    return run_json_hook(REMINDER, payload, str(part), env=home_environment(home))
 
 
-def context(output: JsonValue) -> str | None:
-    match output:
-        case None:
-            return None
-        case {"additional_context": str(cursor_context)}:
-            return cursor_context
-        case _:
-            return text_at(output, "hookSpecificOutput", "additionalContext")
-
-
-def all_parts(
-    home: Path, payload: JsonObject, arguments: Sequence[str] = CLAUDE_ARGUMENTS
-) -> list[str | None]:
+def all_parts(home: Path, payload: JsonObject) -> list[str | None]:
     return [
-        context(reminder(home, part, payload, arguments))
+        added_context(reminder(home, part, payload))
         for part in range(1, REMINDER_PARTS + 1)
     ]
 
@@ -129,7 +105,7 @@ def test_a_main_session_of_a_skipped_type_gets_the_file(home: Path) -> None:
         "session_id": "s1",
         "agent_type": "misticos:scout",
     }
-    assert context(reminder(home, 1, payload))
+    assert added_context(reminder(home, 1, payload))
 
 
 def subagent_rules(home: Path, agent_type: str) -> str:
@@ -172,69 +148,31 @@ def test_other_subagents_get_no_rules(home: Path) -> None:
     [agent for agent in AGENTS if not agent.rule_sections],
     ids=lambda agent: agent.name,
 )
-@pytest.mark.parametrize("ids", [{"agent_id": "a1"}, {}], ids=["with-id", "without-id"])
-def test_agents_without_sections_get_nothing(
-    home: Path, agent: Agent, ids: JsonObject
-) -> None:
-    payload = {"hook_event_name": "SubagentStart", "agent_type": agent.name, **ids}
+def test_agents_without_sections_get_nothing(home: Path, agent: Agent) -> None:
+    payload: JsonObject = {
+        "hook_event_name": "SubagentStart",
+        "agent_id": "a1",
+        "agent_type": agent.name,
+    }
     assert all_parts(home, payload) == [None] * REMINDER_PARTS
-
-
-def test_cursor_shape(home: Path) -> None:
-    payload: JsonObject = {"hook_event_name": "sessionStart", "session_id": "c1"}
-    output = reminder(home, 1, payload, CURSOR_ARGUMENTS)
-    assert json_at(output, "additional_context")
 
 
 def test_session_start_with_a_non_text_session_id_still_sends_the_rules(
     home: Path,
 ) -> None:
     payload: JsonObject = {"hook_event_name": "SessionStart", "session_id": 1}
-    assert context(reminder(home, 1, payload))
+    assert added_context(reminder(home, 1, payload))
 
 
-@pytest.mark.parametrize(
-    ("event", "arguments"),
-    [
-        ("UserPromptSubmit", CLAUDE_ARGUMENTS),
-        ("PostToolBatch", CLAUDE_ARGUMENTS),
-        ("PostToolUse", CODEX_ARGUMENTS),
-        ("postToolUse", CURSOR_ARGUMENTS),
-    ],
-)
-def test_events_other_than_a_start_get_nothing(
-    home: Path, event: str, arguments: Sequence[str]
-) -> None:
+@pytest.mark.parametrize("event", ["UserPromptSubmit", "PostToolBatch"])
+def test_events_other_than_a_start_get_nothing(home: Path, event: str) -> None:
     payload: JsonObject = {"hook_event_name": event, "session_id": "s1"}
-    assert all_parts(home, payload, arguments) == [None] * REMINDER_PARTS
+    assert all_parts(home, payload) == [None] * REMINDER_PARTS
 
 
-@pytest.mark.parametrize(
-    ("config", "run", "harness", "events"),
-    [
-        (
-            "claude.json",
-            plugin_hook_command("reminder.py"),
-            "",
-            ("SessionStart", "SubagentStart"),
-        ),
-        (
-            "codex.json",
-            plugin_hook_command("reminder.py"),
-            " --harness codex",
-            ("SessionStart",),
-        ),
-        (
-            "cursor.json",
-            '"${CURSOR_PLUGIN_ROOT}/hooks/run.sh" reminder.py',
-            " --harness cursor",
-            ("sessionStart",),
-        ),
-    ],
-    ids=("claude", "codex", "cursor"),
-)
-def test_only_start_events_run_each_part_once(
-    config: str, run: str, harness: str, events: tuple[str, ...]
-) -> None:
-    expected = [f"{run} {part}{harness}" for part in range(1, REMINDER_PARTS + 1)]
-    assert hook_commands(config, "reminder.py") == dict.fromkeys(events, expected)
+def test_only_start_events_run_each_part_once() -> None:
+    run = plugin_hook_command("reminder.py")
+    expected = [f"{run} {part}" for part in range(1, REMINDER_PARTS + 1)]
+    assert hook_commands("reminder.py") == dict.fromkeys(
+        ("SessionStart", "SubagentStart"), expected
+    )

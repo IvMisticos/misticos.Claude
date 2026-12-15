@@ -1,6 +1,6 @@
 import copy
 from collections.abc import Iterable
-from typing import Literal, NamedTuple
+from typing import NamedTuple
 
 from json_values import JsonObject, JsonValue, dict_or_empty
 from transcript import is_conversation_turn, tail_entries
@@ -8,36 +8,15 @@ from transcript import is_conversation_turn, tail_entries
 
 class Prompt(NamedTuple):
     id: str
-    kind: Literal["prompt"] = "prompt"
 
 
 class Reply(NamedTuple):
     id: str
-    kind: Literal["reply"] = "reply"
 
 
 class Window(NamedTuple):
     prompt_id: str
     reply_count: int
-
-
-class EventLog(NamedTuple):
-    next_id: int = 0
-    history: tuple[Prompt | Reply, ...] = ()
-
-    def with_reply(self) -> "EventLog":
-        reply = Reply(str(self.next_id))
-        return EventLog(self.next_id + 1, (*self.history, reply))
-
-    def with_prompt(self) -> "EventLog":
-        prompt = Prompt(str(self.next_id))
-        return EventLog(self.next_id + 1, (*self.history, prompt))
-
-    def starting_at(self, prompt_id: str) -> "EventLog":
-        prompt = Prompt(prompt_id)
-        if prompt not in self.history:
-            return self
-        return copy.replace(self, history=self.history[self.history.index(prompt) :])
 
 
 def is_wake(message: JsonObject) -> bool:
