@@ -1,4 +1,5 @@
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -25,9 +26,12 @@ SESSION_AND_POSIX_SHELLS = pytest.mark.parametrize(
 
 
 def recorded_session(
-    tmp_path: Path, environment: Mapping[str, str], **extra_environment: str
+    tmp_path: Path,
+    environment: Mapping[str, str],
+    env_file: Path | None = None,
+    **extra_environment: str,
 ) -> Path:
-    env_file = tmp_path / "session.sh"
+    env_file = env_file or tmp_path / "session.sh"
     subprocess.run(
         [sys.executable, SESSION_ENVIRONMENT],
         env={**environment, "CLAUDE_ENV_FILE": str(env_file), **extra_environment},
@@ -226,3 +230,111 @@ def test_mise_environment_reaches_the_shell(tmp_path: Path, shell: list[str]) ->
         check=True,
     )
     assert sourced.stdout == "present\n"
+
+
+def plugin_line(root: Path, *arguments: str) -> str:
+    return shlex.join(
+        [
+            ".",
+            str(root / "hooks" / "session_environment.sh"),
+            str(root / "shims"),
+            *arguments,
+        ]
+    )
+
+
+def test_drops_old_lines_from_every_hook_file_of_the_session(tmp_path: Path) -> None:
+    earlier = tmp_path / "sessionstart-hook-1.sh"
+    later = tmp_path / "sessionstart-hook-3.sh"
+    current = tmp_path / "sessionstart-hook-2.sh"
+    other = tmp_path / "unrelated.sh"
+    cache_root = tmp_path / "cache" / "old-version"
+    earlier.write_text(f"{plugin_line(cache_root, '/p', '/py')}\nexport KEEP=1\n")
+    later.write_text(f"export KEEP=2\n{plugin_line(cache_root, '/p')}\n")
+    other.write_text(f"{plugin_line(cache_root)}\n")
+    recorded_session(tmp_path, without_session_variables(os.environ), current)
+    assert earlier.read_text() == "export KEEP=1\n"
+    assert later.read_text() == "export KEEP=2\n"
+    assert other.read_text() == f"{plugin_line(cache_root)}\n"
+    assert (
+        current.read_text()
+        .splitlines()[0]
+        .startswith(f". {ROOT}/hooks/session_environment.sh {ROOT}/shims ")
+    )
+    assert len(current.read_text().splitlines()) == 1
+
+
+def test_drops_cache_and_checkout_lines_but_keeps_lookalikes(tmp_path: Path) -> None:
+    env_file = tmp_path / "sessionstart-hook-1.sh"
+    mismatched = shlex.join(
+        [".", "/a/hooks/session_environment.sh", "/b/shims", "/p", "/py"]
+    )
+    foreign = ". /other/plugin/hooks/setup.sh /other/shims"
+    env_file.write_text(
+        "\n".join(
+            [
+                plugin_line(Path("/root/.claude/plugins/cache/misticos/misticos/abc")),
+                plugin_line(Path("/work/checkout")),
+                mismatched,
+                foreign,
+                "",
+            ]
+        )
+    )
+    recorded_session(tmp_path, without_session_variables(os.environ), env_file)
+    lines = env_file.read_text().splitlines()
+    assert lines[:2] == [mismatched, foreign]
+    assert len(lines) == 3
+
+
+def test_leaves_unchanged_files_alone(tmp_path: Path) -> None:
+    untouched = tmp_path / "sessionstart-hook-1.sh"
+    env_file = tmp_path / "sessionstart-hook-2.sh"
+    untouched.write_text("export KEEP=1\n")
+    os.utime(untouched, ns=(1, 1))
+    recorded_session(tmp_path, without_session_variables(os.environ), env_file)
+    first = env_file.stat().st_ino
+    recorded_session(tmp_path, without_session_variables(os.environ), env_file)
+    assert untouched.stat().st_mtime_ns == 1
+    assert env_file.stat().st_ino == first
+    assert len(env_file.read_text().splitlines()) == 1
+
+
+def test_other_hook_files_stay_byte_identical_without_our_line(tmp_path: Path) -> None:
+    other = tmp_path / "sessionstart-hook-1.sh"
+    content = b"export A=\xff\xfe\nexport B=$'x\x1ey'\r\nexport C=a\x0bb\x85c\r"
+    other.write_bytes(content)
+    recorded_session(
+        tmp_path,
+        without_session_variables(os.environ),
+        tmp_path / "sessionstart-hook-2.sh",
+    )
+    assert other.read_bytes() == content
+
+
+def test_other_hook_file_keeps_its_bytes_when_our_line_is_dropped(
+    tmp_path: Path,
+) -> None:
+    other = tmp_path / "sessionstart-hook-1.sh"
+    stale = plugin_line(tmp_path / "old").encode()
+    other.write_bytes(b"export A=\xff\n" + stale + b"\nexport B=a\x1eb\x85\n")
+    recorded_session(
+        tmp_path,
+        without_session_variables(os.environ),
+        tmp_path / "sessionstart-hook-2.sh",
+    )
+    assert other.read_bytes() == b"export A=\xff\nexport B=a\x1eb\x85\n"
+    assert len((tmp_path / "sessionstart-hook-2.sh").read_text().splitlines()) == 1
+
+
+def test_other_hook_files_keep_their_inode(tmp_path: Path) -> None:
+    other = tmp_path / "sessionstart-hook-1.sh"
+    other.write_text(f"{plugin_line(tmp_path / 'old')}\nexport A=1\n")
+    inode = other.stat().st_ino
+    recorded_session(
+        tmp_path,
+        without_session_variables(os.environ),
+        tmp_path / "sessionstart-hook-2.sh",
+    )
+    assert other.read_text() == "export A=1\n"
+    assert other.stat().st_ino == inode
