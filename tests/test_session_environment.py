@@ -1,13 +1,27 @@
 import os
+import shutil
 import subprocess
 import sys
 from collections.abc import Mapping
 from pathlib import Path
 
+import pytest
 from conftest import ROOT, without_session_variables
 
 SESSION_ENVIRONMENT = ROOT / "hooks" / "session_environment.py"
 SESSION_SHELL_LIBRARY = ROOT / "hooks" / "session_environment.sh"
+INTERACTIVE_STYLE_SHELLS = [
+    pytest.param(["bash", "-c"], id="bash"),
+    pytest.param(["zsh", "-f", "-c"], id="zsh"),
+]
+POSIX_MODE_SHELLS = [
+    pytest.param(["bash", "--posix", "-c"], id="bash-posix"),
+    pytest.param(["zsh", "--emulate", "sh", "-f", "-c"], id="zsh-sh"),
+]
+SESSION_SHELLS = pytest.mark.parametrize("shell", INTERACTIVE_STYLE_SHELLS)
+SESSION_AND_POSIX_SHELLS = pytest.mark.parametrize(
+    "shell", [*INTERACTIVE_STYLE_SHELLS, *POSIX_MODE_SHELLS]
+)
 
 
 def recorded_session(
@@ -22,11 +36,14 @@ def recorded_session(
     return env_file
 
 
-def test_records_the_shell_identity_as_the_harness_identity(tmp_path: Path) -> None:
+@SESSION_SHELLS
+def test_records_the_shell_identity_as_the_harness_identity(
+    tmp_path: Path, shell: list[str]
+) -> None:
     environment = without_session_variables(os.environ)
     env_file = recorded_session(tmp_path, environment)
     recorded = subprocess.run(
-        ["bash", "-c", f"source {env_file}; echo $HARNESS_GIT_IDENTITY"],
+        [*shell, f"source {env_file}; echo $HARNESS_GIT_IDENTITY"],
         env={**environment, "GIT_AUTHOR_EMAIL": "shell@example.com"},
         capture_output=True,
         text=True,
@@ -35,12 +52,13 @@ def test_records_the_shell_identity_as_the_harness_identity(tmp_path: Path) -> N
     assert recorded.stdout == "|shell@example.com||\n"
 
 
-def test_names_the_project(tmp_path: Path) -> None:
+@SESSION_SHELLS
+def test_names_the_project(tmp_path: Path, shell: list[str]) -> None:
     project = tmp_path / "project with 'quotes'"
     environment = without_session_variables(os.environ)
     env_file = recorded_session(tmp_path, environment, CLAUDE_PROJECT_DIR=str(project))
     named = subprocess.run(
-        ["bash", "-c", f'source {env_file}; printf %s "$HARNESS_PROJECT_DIR"'],
+        [*shell, f'source {env_file}; printf %s "$HARNESS_PROJECT_DIR"'],
         env=environment,
         capture_output=True,
         text=True,
@@ -49,11 +67,12 @@ def test_names_the_project(tmp_path: Path) -> None:
     assert named.stdout == str(project)
 
 
-def test_exports_the_python_that_ran_the_hook(tmp_path: Path) -> None:
+@SESSION_SHELLS
+def test_exports_the_python_that_ran_the_hook(tmp_path: Path, shell: list[str]) -> None:
     environment = without_session_variables(os.environ)
     env_file = recorded_session(tmp_path, environment)
     exported = subprocess.run(
-        ["bash", "-c", f"source {env_file}; echo $HARNESS_HOOK_PYTHON"],
+        [*shell, f"source {env_file}; echo $HARNESS_HOOK_PYTHON"],
         env=environment,
         capture_output=True,
         text=True,
@@ -62,7 +81,10 @@ def test_exports_the_python_that_ran_the_hook(tmp_path: Path) -> None:
     assert exported.stdout == f"{Path(sys.executable).resolve()}\n"
 
 
-def test_mise_shims_follow_the_plugin_shims_after_every_source(tmp_path: Path) -> None:
+@SESSION_SHELLS
+def test_mise_shims_follow_the_plugin_shims_after_every_source(
+    tmp_path: Path, shell: list[str]
+) -> None:
     home = tmp_path / "home"
     mise_shims = home / ".local" / "share" / "mise" / "shims"
     environment = {
@@ -75,8 +97,7 @@ def test_mise_shims_follow_the_plugin_shims_after_every_source(tmp_path: Path) -
     env_file = recorded_session(tmp_path, environment)
     sourced = subprocess.run(
         [
-            "bash",
-            "-c",
+            *shell,
             f"source {env_file}; mkdir -p {mise_shims}; source {env_file}; echo $PATH",
         ],
         env=environment,
@@ -88,15 +109,15 @@ def test_mise_shims_follow_the_plugin_shims_after_every_source(tmp_path: Path) -
     assert sourced.stdout == f"{shims}:{mise_shims}:/usr/bin:/bin\n"
 
 
+@SESSION_AND_POSIX_SHELLS
 def test_missing_identity_library_leaves_the_environment_untouched(
-    tmp_path: Path,
+    tmp_path: Path, shell: list[str]
 ) -> None:
     shims = tmp_path / "shims"
     shims.mkdir()
     sourced = subprocess.run(
         [
-            "bash",
-            "-c",
+            *shell,
             f'. {SESSION_SHELL_LIBRARY} {shims} /project; echo "after:${{HARNESS_GIT_IDENTITY+set}}:$PATH"',
         ],
         env={**without_session_variables(os.environ), "PATH": "/usr/bin:/bin"},
@@ -107,8 +128,9 @@ def test_missing_identity_library_leaves_the_environment_untouched(
     assert sourced.stdout == "after::/usr/bin:/bin\n"
 
 
+@SESSION_SHELLS
 def test_shim_accepts_the_identity_the_session_environment_recorded(
-    tmp_path: Path,
+    tmp_path: Path, shell: list[str]
 ) -> None:
     project = tmp_path / "project"
     home = tmp_path / "home"
@@ -126,8 +148,7 @@ def test_shim_accepts_the_identity_the_session_environment_recorded(
     env_file = recorded_session(tmp_path, environment, CLAUDE_PROJECT_DIR=str(project))
     committed = subprocess.run(
         [
-            "bash",
-            "-c",
+            *shell,
             f"source {env_file}; git -C {project} commit -q --allow-empty -m test",
         ],
         env=environment,
@@ -136,14 +157,33 @@ def test_shim_accepts_the_identity_the_session_environment_recorded(
         check=False,
     )
     assert committed.returncode == 0, committed.stderr
+    commit_as_other_author = (
+        f"GIT_AUTHOR_EMAIL=other@example.com git -C {project} commit -q -m test"
+        " --allow-empty"
+    )
+    changed = subprocess.run(
+        [
+            *shell,
+            f"source {env_file}; {commit_as_other_author}",
+        ],
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert changed.returncode == 1
+    assert "keep the git identity" in changed.stderr
 
 
-def test_plugin_shims_stay_ahead_of_activated_mise_tools(tmp_path: Path) -> None:
+@SESSION_SHELLS
+def test_plugin_shims_stay_ahead_of_activated_mise_tools(
+    tmp_path: Path, shell: list[str]
+) -> None:
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
     fake_mise = fake_bin / "mise"
     fake_mise.write_text(
-        "#!/bin/sh\necho 'export MISE_SHELL=bash; export PATH=/mise/tool:$PATH'\n"
+        '#!/bin/sh\necho "export MISE_SHELL=$2; export PATH=/mise/tool:\\$PATH"\n'
     )
     fake_mise.chmod(0o755)
     environment = {
@@ -153,11 +193,36 @@ def test_plugin_shims_stay_ahead_of_activated_mise_tools(tmp_path: Path) -> None
     }
     env_file = recorded_session(tmp_path, environment)
     sourced = subprocess.run(
-        ["bash", "-c", f'source {env_file}; echo "$MISE_SHELL:$PATH"'],
+        [*shell, f'source {env_file}; echo "$MISE_SHELL:$PATH"'],
         env=environment,
         capture_output=True,
         text=True,
         check=True,
     )
     shims = ROOT / "shims"
-    assert sourced.stdout == f"bash:{shims}:/mise/tool:{fake_bin}:/usr/bin:/bin\n"
+    assert sourced.stdout == f"{shell[0]}:{shims}:/mise/tool:{fake_bin}:/usr/bin:/bin\n"
+
+
+@pytest.mark.skipif(shutil.which("mise") is None, reason="mise is not installed")
+@SESSION_SHELLS
+def test_mise_environment_reaches_the_shell(tmp_path: Path, shell: list[str]) -> None:
+    project = tmp_path / "project"
+    project.mkdir()
+    config = project / "mise.toml"
+    config.write_text('[env]\nFROM_MISE_TOML = "present"\n')
+    environment = {
+        **without_session_variables(os.environ),
+        "HOME": str(tmp_path / "home"),
+        "MISE_DATA_DIR": str(tmp_path / "mise-data"),
+        "MISE_TRUSTED_CONFIG_PATHS": str(project),
+        "PATH": f"{Path(str(shutil.which('mise'))).parent}:/usr/bin:/bin",
+    }
+    env_file = recorded_session(tmp_path, environment)
+    sourced = subprocess.run(
+        [*shell, f'cd {project}; source {env_file}; echo "$FROM_MISE_TOML"'],
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert sourced.stdout == "present\n"
