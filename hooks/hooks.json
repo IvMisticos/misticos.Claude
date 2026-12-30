@@ -55,7 +55,8 @@
           },
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" setup_tools.py"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" setup_tools.py",
+            "async": true
           },
           {
             "type": "command",
