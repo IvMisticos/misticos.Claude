@@ -19,7 +19,6 @@ AUTO_COMPACT_WINDOW_TOKENS = 400_000
 REMOTE_SERVER_NAMES = ("claude-code-remote", "Claude_Code_Remote")
 REMOTE_SESSION_TOOLS = (
     "archive_session",
-    "confirm_repository_trust",
     "create_environment",
     "create_session",
     "get_environment",
